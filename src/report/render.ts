@@ -74,7 +74,7 @@ function figures({ h, review }: Ctx): string {
   const timeouts = h.lossHow.find(([k]) => k === 'timeout')?.[1] ?? 0;
   const losses = h.lossHow.reduce((a, [, n]) => a + n, 0);
   const figs: [string, string, boolean][] = [
-    [`${main.W}–${main.D}–${main.L}`, `${h.mainTimeClass} wins–draws–losses (${main.score}%)`, false],
+    [`${main.score}%`, `${h.mainTimeClass} score · ${int(main.W)} wins, ${int(main.D)} draws, ${int(main.L)} losses`, false],
     [now ? String(now) : '–', `${h.mainTimeClass} rating, month-end${peak ? ` · best month ${peak}` : ''}`, false],
     [losses ? `${Math.round((100 * timeouts) / losses)}%` : '–', `of losses were on time (${int(timeouts)})`, timeouts / Math.max(1, losses) >= 0.2],
   ];
