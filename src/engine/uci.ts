@@ -17,6 +17,8 @@ export interface Eval {
 
 export interface Analyzer {
   analyse(fen: string, depth: number): Promise<Eval>;
+  /** Top `n` lines, best first (MultiPV). Optional: fakes in tests may leave it out. */
+  analyseMulti?(fen: string, depth: number, n: number): Promise<Eval[]>;
 }
 
 export class UciEngine implements Analyzer {
@@ -25,6 +27,8 @@ export class UciEngine implements Analyzer {
   /** a search that hasn't answered in this long is treated as failed (worker crash, lost message) */
   static TIMEOUT_MS = 60_000;
   private lastInfo: Eval | null = null;
+  /** collects every line's latest info while a MultiPV search runs */
+  private multi: Map<number, Eval> | null = null;
   private queue: Promise<unknown> = Promise.resolve();
   private ready: Promise<void> | null = null;
 
@@ -42,6 +46,10 @@ export class UciEngine implements Analyzer {
     if (line.startsWith('info') && line.includes(' pv ')) {
       const info = parseInfo(line);
       if (info) this.lastInfo = info;
+      if (this.multi) {
+        const m = parseMultiInfo(line);
+        if (m) this.multi.set(m.k, m.ev);
+      }
     }
     const i = this.waiters.findIndex((w) => w.test(line));
     if (i >= 0) this.waiters.splice(i, 1)[0].resolve(line);
@@ -90,6 +98,36 @@ export class UciEngine implements Analyzer {
       // No info line (e.g. game already over): bestmove (none)
       const mv = best.split(/\s+/)[1];
       return { cp: 0, mate: null, pv: mv && mv !== '(none)' ? [mv] : [], depth: 0 };
+    };
+    const p = this.queue.then(run, run);
+    this.queue = p.catch(() => undefined);
+    return p;
+  }
+
+  /** Top-`n` search: one MultiPV run, then MultiPV goes back to 1 so `analyse` is unaffected. */
+  analyseMulti(fen: string, depth: number, n: number): Promise<Eval[]> {
+    const run = async (): Promise<Eval[]> => {
+      await this.init();
+      this.t.send(`setoption name MultiPV value ${n}`);
+      this.multi = new Map();
+      try {
+        const done = this.waitFor((l) => l.startsWith('bestmove'));
+        this.t.send(`position fen ${fen}`);
+        this.t.send(`go depth ${depth}`);
+        await done;
+        return [...this.multi.entries()].sort((a, b) => a[0] - b[0]).map(([, ev]) => ev);
+      } catch (e) {
+        // timed out mid-search: stop it and swallow its late bestmove, so it can't answer the next queued search
+        if (!this.dead) {
+          const late = this.waitFor((l) => l.startsWith('bestmove'), 5000).catch(() => undefined);
+          this.t.send('stop');
+          await late;
+        }
+        throw e;
+      } finally {
+        this.multi = null;
+        if (!this.dead) this.t.send('setoption name MultiPV value 1');
+      }
     };
     const p = this.queue.then(run, run);
     this.queue = p.catch(() => undefined);
@@ -151,4 +189,16 @@ export function parseInfo(line: string): Eval | null {
   const pv = line.split(' pv ')[1]?.trim().split(/\s+/) ?? [];
   if (!cp && !mate) return null;
   return { cp: cp ? Number(cp[1]) : null, mate: mate ? Number(mate[1]) : null, pv, depth };
+}
+
+/** Like parseInfo, but keeps every MultiPV line, tagged with its index (1 = best). */
+export function parseMultiInfo(line: string): { k: number; ev: Eval } | null {
+  if (/\b(lowerbound|upperbound)\b/.test(line)) return null;
+  const k = Number(/\bmultipv (\d+)/.exec(line)?.[1] ?? 1);
+  const depth = Number(/\bdepth (\d+)/.exec(line)?.[1] ?? 0);
+  const cp = /\bscore cp (-?\d+)/.exec(line);
+  const mate = /\bscore mate (-?\d+)/.exec(line);
+  const pv = line.split(' pv ')[1]?.trim().split(/\s+/) ?? [];
+  if (!cp && !mate) return null;
+  return { k, ev: { cp: cp ? Number(cp[1]) : null, mate: mate ? Number(mate[1]) : null, pv, depth } };
 }

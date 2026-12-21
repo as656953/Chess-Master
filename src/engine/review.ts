@@ -7,6 +7,7 @@ import { Chess, type Move } from 'chess.js';
 import type { Game } from '../types';
 import { parsePgnClocks } from '../ingest/normalize';
 import type { Analyzer, Eval } from './uci';
+import { parseControl, timeSpent } from '../stats/think';
 
 export type Label = 'inaccuracy' | 'mistake' | 'blunder';
 export type Phase = 'opening' | 'middlegame' | 'endgame';
@@ -36,6 +37,15 @@ export interface MoveRow {
   phase: Phase;
   /** piece type the engine's best reply captures, if any (hung material) */
   replyCaptures: string | null;
+  /** Clock Sense (user moves only; absent in reviews made before v0.3) */
+  think?: {
+    /** win-chance gap between the best and second-best move; null if not measured */
+    gap: number | null;
+    legal: number;
+    recapture: boolean;
+    /** seconds spent on this move, if the clocks say */
+    secs: number | null;
+  };
 }
 
 export interface GameReview {
@@ -44,6 +54,8 @@ export interface GameReview {
 }
 
 const MATE = 10000;
+/** Two-line search depth for Clock Sense: enough to tell "only move" from "many moves", at a fraction of the cost. */
+export const THINK_DEPTH = 10;
 const PIECE_NAMES: Record<string, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
 const VALUES: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9 };
 
@@ -95,6 +107,10 @@ function sameMove(m: Move, uci: string | undefined): boolean {
 
 export interface ReviewOptions {
   depth: number;
+  /** measure best vs second-best on the player's moves (needs analyseMulti); default on */
+  think?: boolean;
+  /** depth for that two-line search; defaults to THINK_DEPTH (cheaper than the main search) */
+  thinkDepth?: number;
   /** called after each analysed position, for progress bars */
   onPosition?: () => void;
 }
@@ -106,6 +122,8 @@ export async function reviewGame(game: Game, an: Analyzer, opts: ReviewOptions):
   const userIsWhite = game.color === 'white';
   const clocks = game.clocks.length ? game.clocks : parsePgnClocks(game.pgn);
   const board = new Chess(history[0]?.before ?? loader.fen());
+  const ctl = parseControl(game.control);
+  const measure = opts.think !== false && !!an.analyseMulti;
 
   let before = await an.analyse(board.fen(), opts.depth);
   opts.onPosition?.();
@@ -118,6 +136,18 @@ export async function reviewGame(game: Game, an: Analyzer, opts: ReviewOptions):
     const best = before.pv[0];
     const bestSan = best ? uciLineToSan(fen, [best], 1)[0] ?? null : null;
     const pv = uciLineToSan(fen, before.pv);
+    const isUser = moverIsWhite === userIsWhite;
+    let think: MoveRow['think'];
+    if (isUser) {
+      const legal = board.moves().length;
+      const prev = history[ply - 1];
+      let gap: number | null = null;
+      if (measure && legal > 1) {
+        const lines = await an.analyseMulti!(fen, opts.thinkDepth ?? THINK_DEPTH, 2);
+        if (lines.length >= 2) gap = Math.round((winChance(scoreToCp(lines[0])) - winChance(scoreToCp(lines[1]))) * 1000) / 1000;
+      }
+      think = { gap, legal, recapture: !!prev?.captured && !!h.captured && prev.to === h.to, secs: timeSpent(clocks, ply, ctl) };
+    }
     board.move(h.san);
 
     let after: Eval | null = null;
@@ -143,7 +173,7 @@ export async function reviewGame(game: Game, an: Analyzer, opts: ReviewOptions):
     moves.push({
       ply,
       moveNo: Math.floor(ply / 2) + 1,
-      mover: moverIsWhite === userIsWhite ? 'user' : 'opp',
+      mover: isUser ? 'user' : 'opp',
       fen,
       san: h.san,
       from: h.from,
@@ -160,6 +190,7 @@ export async function reviewGame(game: Game, an: Analyzer, opts: ReviewOptions):
       clock: clocks[ply] ?? null,
       phase: phaseOf(fen, ply),
       replyCaptures,
+      ...(think ? { think } : {}),
     });
     if (after) before = after;
   }

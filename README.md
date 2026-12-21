@@ -14,7 +14,7 @@ Everything runs in the browser: there's no server and no per-user cost.
 **Train tab** (`src/train/`, `src/openings/`): turns the report into practice.
 - Mistake deck: verified mistakes from your own games, tagged by tactic, on FSRS spaced repetition (ts-fsrs).
 - Puzzles matched to your weak themes, speed rounds (15s), and puzzles from your own openings (Lichess puzzle DB, CC0).
-- Blunder-check mode (checks/captures/threats before each answer), conversion trainer and endgame essentials
+- A coach line before each position plus three-step hints (idea, piece, move), conversion trainer and endgame essentials
   (play-outs against a strength-limited Stockfish, judged with the Lichess tablebase), opening repertoire
   (tree from your games + engine check), lessons, a progress tracker and a clock curve.
 

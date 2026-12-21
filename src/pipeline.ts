@@ -11,6 +11,8 @@ import { getItem, setItem } from './store';
 import { deckCandidates } from './train/cards';
 import { conversionStarts, type ConversionStart } from './train/conversion';
 import type { MoveRow } from './engine/review';
+import { thinkMoves, thinkProfile, fastFor, type ThinkProfile } from './stats/think';
+import { pausePositions, type PausePosition } from './train/pause';
 
 export const REVIEW_GAMES = 50;
 export const REVIEW_DEPTH = 12;
@@ -40,6 +42,10 @@ export interface Review {
   candidates: SlimCandidate[];
   /** won-but-not-won positions to replay */
   conversions: ConversionStart[];
+  /** Clock Sense: thinking time against how much each move mattered */
+  think: ThinkProfile;
+  /** positions for the "Pause or play?" drill */
+  pause: PausePosition[];
 }
 
 export const DECK_CANDIDATES = 40;
@@ -110,7 +116,7 @@ export async function deepReview(
   const ids = games.map((g) => g.id);
   const rkey = `${key(site, name)}:review`;
   const cached = await getItem<Review>(rkey);
-  if (cached && cached.ids.join() === ids.join() && cached.candidates && cached.conversions) return cached;
+  if (cached && cached.ids.join() === ids.join() && cached.candidates && cached.conversions && cached.think && cached.pause) return cached;
 
   const reviews: GameReview[] = [];
   for (let i = 0; i < games.length; i++) {
@@ -137,7 +143,12 @@ export async function deepReview(
     move: c.move,
     punish: c.punish,
   }));
-  const review: Review = { ids, patterns, moments: moments.map(slimMoment), candidates, conversions: conversionStarts(reviews) };
+  const fast = fastFor(games[0]?.timeClass ?? 'blitz');
+  const think = thinkProfile(reviews.map((r) => ({ id: r.game.id, url: r.game.url, moves: thinkMoves(r.moves) })), fast);
+  const review: Review = {
+    ids, patterns, moments: moments.map(slimMoment), candidates, conversions: conversionStarts(reviews), think,
+    pause: pausePositions(reviews, fast),
+  };
   await setItem(rkey, review);
   return review;
 }

@@ -2,10 +2,12 @@ import type { Source } from '../types';
 import type { History } from '../stats/history';
 import { LICHESS_MAX, type Review, type ReviewProgress } from '../pipeline';
 import { CLOCK_BUCKETS } from '../engine/patterns';
-import { pickHabits, headline, type Habit } from './habits';
+import { pickHabits, headline, stopRuleText, type Habit } from './habits';
+import { stopRule } from '../stats/stoprule';
 import { boardHtml } from './board';
 import { explainMoment } from './explain';
 import { esc, int, monthYear, pawns, clockText } from './format';
+import { thinkSection } from './think';
 
 const SITE_NAME: Record<Source, string> = { chesscom: 'chess.com', lichess: 'Lichess' };
 
@@ -20,15 +22,17 @@ const bar = (label: string, value: number, max: number, text: string, cls = '') 
   `<div class="bar ${cls}"><span>${esc(label)}</span><i style="width:${Math.max(2, Math.min(100, (value / max) * 100))}%"></i><b>${esc(text)}</b></div>`;
 
 export function renderReport(ctx: Ctx): string {
-  const habits = pickHabits(ctx.h, ctx.review?.patterns ?? null);
+  const habits = pickHabits(ctx.h, ctx.review?.patterns ?? null, 3, ctx.review?.think ?? null);
   return [
     header(ctx, 'report'),
     hero(ctx, habits),
     figures(ctx),
     `<section class="band" id="review-slot">${ctx.review ? '' : reviewPlaceholder()}</section>`,
+    ctx.review ? thinkSection(ctx.review.think) : '',
     ctx.review ? leaks(ctx.review) : '',
     ctx.review ? moments(ctx) : '',
     habitsSection(habits, !!ctx.review),
+    stopRuleCard(ctx.h, habits),
     openings(ctx.h),
     plan(habits),
     signup(),
@@ -137,6 +141,12 @@ function habitsSection(habits: Habit[], reviewed: boolean): string {
     <div class="grid2">${habits.map((x, i) => `<div class="habit"><h3>${i + 1} · ${esc(x.title)}</h3><p>${esc(x.body)}</p></div>`).join('')}</div>
     ${reviewed ? '' : '<p class="small mut">More habits (hung pieces, won games not won) appear when the deep review finishes.</p>'}
   </div></section>`;
+}
+
+function stopRuleCard(h: History, habits: Habit[]): string {
+  const r = h.sessions ? stopRule(h.sessions) : null;
+  if (!r || habits.some((x) => x.id === 'tilt')) return '';
+  return `<section class="band"><div class="wrap"><div class="rule-box"><strong>Your stop rule: ${r.afterLosses === 1 ? 'stop after a loss' : `stop after ${r.afterLosses} losses in a row`}</strong><p>${esc(stopRuleText(r))}</p></div></div></section>`;
 }
 
 function openings(h: History): string {

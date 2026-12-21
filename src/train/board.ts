@@ -5,12 +5,15 @@ import { Markers, MARKER_TYPE } from 'cm-chessboard/src/extensions/markers/Marke
 import { Arrows, ARROW_TYPE } from 'cm-chessboard/src/extensions/arrows/Arrows.js';
 import { PromotionDialog, PROMOTION_DIALOG_RESULT_TYPE } from 'cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js';
 import type { Color } from '../types';
+import { play, cueFor } from './sound';
 import 'cm-chessboard/assets/chessboard.css';
 import 'cm-chessboard/assets/extensions/markers/markers.css';
 import 'cm-chessboard/assets/extensions/arrows/arrows.css';
 import 'cm-chessboard/assets/extensions/promotion-dialog/promotion-dialog.css';
 
 const ASSETS = `${import.meta.env.BASE_URL}cm/`;
+/** Yellow squares on the last move played, like most chess sites. */
+const LAST_MOVE = { class: 'marker-lastmove', slice: 'markerSquare' };
 
 export interface PlayBoard {
   /** current position (chess.js) */
@@ -71,9 +74,18 @@ export function createBoard(el: HTMLElement, fen: string, orientation: Color): P
     return undefined;
   };
 
+  const lastMove = (from: string, to: string) => {
+    if (destroyed) return;
+    board.removeMarkers(LAST_MOVE);
+    board.addMarker(LAST_MOVE, from);
+    board.addMarker(LAST_MOVE, to);
+  };
+
   const finish = (uci: string) => {
     if (destroyed) return;
-    game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+    const m = game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+    play(cueFor(m));
+    lastMove(m.from, m.to);
     board.disableMoveInput();
     void board.setPosition(game.fen(), true);
     const p = pending;
@@ -85,7 +97,9 @@ export function createBoard(el: HTMLElement, fen: string, orientation: Color): P
     game,
     async setFen(f, animate = false) {
       game.load(f);
-      if (!destroyed) await board.setPosition(f, animate);
+      if (destroyed) return;
+      board.removeMarkers(LAST_MOVE);
+      await board.setPosition(f, animate);
     },
     awaitMove() {
       if (destroyed) return Promise.reject(new BoardGone());
@@ -95,8 +109,11 @@ export function createBoard(el: HTMLElement, fen: string, orientation: Color): P
       });
     },
     async playUci(uci) {
-      game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
-      if (!destroyed) await board.setPosition(game.fen(), true);
+      const m = game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+      if (destroyed) return;
+      play(cueFor(m));
+      lastMove(m.from, m.to);
+      await board.setPosition(game.fen(), true);
     },
     arrow(from, to, kind) {
       if (!destroyed) board.addArrow(kind === 'good' ? ARROW_TYPE.success : ARROW_TYPE.danger, from, to);
@@ -104,10 +121,12 @@ export function createBoard(el: HTMLElement, fen: string, orientation: Color): P
     mark(square, kind) {
       if (!destroyed) board.addMarker(kind === 'good' ? MARKER_TYPE.framePrimary : MARKER_TYPE.frameDanger, square);
     },
+    /** Remove arrows and hint frames; the last-move highlight stays. */
     clearMarks() {
       if (destroyed) return;
       board.removeArrows();
-      board.removeMarkers();
+      board.removeMarkers(MARKER_TYPE.framePrimary);
+      board.removeMarkers(MARKER_TYPE.frameDanger);
     },
     disable() {
       pending = null;

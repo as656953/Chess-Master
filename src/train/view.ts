@@ -14,10 +14,14 @@ import { loadThemePool, loadOpeningPuzzles, pickPuzzles, puzzleSide, type Puzzle
 import { renderOpenings } from './openings-view';
 import { runPlayout, ENDGAMES } from './play';
 import { playStrengthElo } from './conversion';
-import { runCards, runPuzzles, readCct, writeCct, setFocus, claimView, alive, THEME_LABEL } from './drills';
+import { runCards, runPuzzles, setFocus, claimView, alive, THEME_LABEL } from './drills';
 import { lessonsFor, type Lesson } from './lessons';
 import { mergeSnapshot, snapshot } from './progress';
 import type { TrainCard } from './cards';
+import { pickPauseSession, scorePause } from './pause';
+import { coachNoticed } from './coach';
+import { runPause } from './pause-view';
+import { fastFor } from '../stats/think';
 
 export { THEME_LABEL };
 
@@ -36,12 +40,13 @@ export interface TrainCtx {
 const PUZZLE_THEME: Record<string, string> = { mate: 'mateIn2', punish: 'hangingPiece' };
 const HABIT_THEMES: Record<string, string[]> = {
   hanging: ['hangingPiece', 'discoveredAttack'], punish: ['hangingPiece', 'fork'], conversion: ['crushing', 'rookEndgame'],
-  endgame: ['pawnEndgame', 'rookEndgame'], clock: ['mateIn1', 'hangingPiece'],
+  endgame: ['pawnEndgame', 'rookEndgame'], clock: ['mateIn1', 'hangingPiece'], think: ['defensiveMove', 'intermezzo'],
 };
 const PUZZLES_PER_SESSION = 10;
 const CARDS_PER_SESSION = 8;
 const DAILY = { cards: 6, puzzles: 6 };
 const SPEED = { puzzles: 10, seconds: 15, below: 300 };
+const PAUSE_PER_SESSION = 8;
 
 function mainRating(h: History): number {
   const r = h.monthly.map((m) => m.ratings[h.mainTimeClass]).filter((x): x is number => !!x);
@@ -53,12 +58,15 @@ function puzzleWeights(state: TrainState, ctx: TrainCtx) {
   const merged = new Map<string, number>();
   for (const w of fromDeck) merged.set(w.theme, (merged.get(w.theme) ?? 0) + w.weight);
   if (merged.size >= 2) return [...merged].map(([theme, weight]) => ({ theme, weight })).sort((a, b) => b.weight - a.weight).slice(0, 4);
-  const habits = pickHabits(ctx.h, ctx.review?.patterns ?? null);
+  const habits = pickHabits(ctx.h, ctx.review?.patterns ?? null, 3, ctx.review?.think ?? null);
   const themes = [...new Set(habits.flatMap((x) => HABIT_THEMES[x.id] ?? []))];
   return (themes.length ? themes : ['hangingPiece', 'fork', 'mateIn2']).map((theme, i) => ({ theme, weight: 3 - Math.min(i, 2) }));
 }
 
 const back = (ctx: TrainCtx) => () => void renderTrain(ctx);
+
+// the old blunder-check gate's setting; the coach replaced it
+try { localStorage.removeItem('cc:cct'); } catch { /* storage unavailable */ }
 
 // ---------------------------------------------------------------- home
 
@@ -78,7 +86,7 @@ export async function renderTrain(ctx: TrainCtx): Promise<void> {
   const canBuild = !!ctx.review?.candidates?.length;
   const convs = ctx.review?.conversions ?? [];
   const convDone = convs.filter((c) => state.playouts[c.gameId]?.won).length;
-  const habits = pickHabits(ctx.h, ctx.review?.patterns ?? null);
+  const habits = pickHabits(ctx.h, ctx.review?.patterns ?? null, 3, ctx.review?.think ?? null);
   const lessons = lessonsFor(habits.map((x) => x.id), weakThemes(state.deck).map((w) => w.theme));
   const trainedToday = state.days.includes(todayKey());
 
@@ -92,6 +100,8 @@ export async function renderTrain(ctx: TrainCtx): Promise<void> {
       </div>
       <div class="streak" aria-label="Training streak"><b>${days}</b><span>${days ? `day${days === 1 ? '' : 's'} in a row` : 'start your streak'}</span></div>
     </div>
+
+    ${pauseBlock(ctx, state)}
 
     <h2 class="group">Fix your mistakes</h2>
     <div class="session">
@@ -149,17 +159,14 @@ export async function renderTrain(ctx: TrainCtx): Promise<void> {
     <h2 class="group">Progress</h2>
     ${progressHtml(ctx, state)}
 
-    <details class="cct-pref"><summary>Blunder-check mode</summary>
-      <label class="check"><input type="checkbox" id="cct" ${readCct() ? 'checked' : ''}> Before each answer, tap through <strong>checks, captures, threats</strong> for the opponent. It builds the habit that prevents hanging pieces.</label>
-    </details>
   </div></section>`;
 
   const on = (sel: string, fn: () => void) => ctx.root.querySelector(sel)?.addEventListener('click', fn);
-  ctx.root.querySelector<HTMLInputElement>('#cct')?.addEventListener('change', (e) => writeCct((e.target as HTMLInputElement).checked));
   on('#start-daily', () => void daily(ctx, state, weights));
   on('#start-cards', () => void cardsSession(ctx, state, dueCards(state.deck).slice(0, CARDS_PER_SESSION)));
   on('#start-puzzles', () => void puzzleSession(ctx, state, weights, PUZZLES_PER_SESSION));
   on('#start-speed', () => void speedRound(ctx, state, weights));
+  on('#start-pause', () => void pauseSession(ctx, state));
   on('#open-openings', () => void renderOpenings(ctx, back(ctx), (tag, name, color) => void openingPuzzles(ctx, state, tag, name, color)));
   on('#start-conv', () => {
     const c = convs.find((x) => !state.playouts[x.gameId]?.won) ?? convs[0];
@@ -272,7 +279,8 @@ async function puzzleSession(ctx: TrainCtx, state: TrainState, weights: { theme:
   if (!puzzles.length) return noPuzzles(ctx);
   const r = await runPuzzles(ctx, state, puzzles, back(ctx), undefined, weights.map((w) => w.theme));
   if (!r) return;
-  await finish(ctx, state, 'Session done.', [`${r.solved} of ${r.total} solved. Puzzle rating ${state.puzzles.rating} (${r.ratingDiff >= 0 ? '+' : ''}${r.ratingDiff}).`]);
+  const noticed = coachNoticed(r.missedThemes, (t) => THEME_LABEL[t] ?? t);
+  await finish(ctx, state, 'Session done.', [`${r.solved} of ${r.total} solved. Puzzle rating ${state.puzzles.rating} (${r.ratingDiff >= 0 ? '+' : ''}${r.ratingDiff}).`, ...(noticed ? [noticed] : [])]);
 }
 
 async function speedRound(ctx: TrainCtx, state: TrainState, weights: { theme: string; weight: number }[]) {
@@ -319,6 +327,8 @@ async function daily(ctx: TrainCtx, state: TrainState, weights: { theme: string;
     const r = await runPuzzles(ctx, state, puzzles, back(ctx), undefined, weights.map((w) => w.theme));
     if (!r) return;
     lines.push(`Puzzles: ${r.solved} of ${r.total} solved, rating ${state.puzzles.rating} (${r.ratingDiff >= 0 ? '+' : ''}${r.ratingDiff}).`);
+    const noticed = coachNoticed(r.missedThemes, (t) => THEME_LABEL[t] ?? t);
+    if (noticed) lines.push(noticed);
   }
   const convs = ctx.review?.conversions ?? [];
   if (convs.some((c) => !state.playouts[c.gameId]?.won)) lines.push('Bonus if you have five minutes: convert one of your won positions.');
@@ -332,6 +342,48 @@ async function playout(ctx: TrainCtx, state: TrainState, id: string, p: Paramete
   state.playouts[id] = { tries: r.tries + 1, won: r.won + (won ? 1 : 0) };
   if (!state.days.includes(todayKey())) state.days.push(todayKey());
   await saveTrain(ctx.site, ctx.name, state);
+}
+
+// ---------------------------------------------------------------- clock sense
+
+function pauseBlock(ctx: TrainCtx, state: TrainState): string {
+  const pool = ctx.review?.pause ?? [];
+  const last = state.pause.scores.at(-1);
+  const best = state.pause.scores.reduce((m, s) => Math.max(m, s.pct), 0);
+  return `<article class="block feature">
+    <div class="feature-text">
+      <p class="eyebrow">Clock Sense · only here</p>
+      <h3>Pause or play?</h3>
+      <p>Positions from your own games. Some needed a real think, some were routine. Nobody tells you which: play the routine ones fast and find the move that holds in the critical ones, against the clock you had.</p>
+      ${last ? `<p class="small mut">Last score ${last.pct}% · best ${best}% · ${state.pause.scores.length} session${state.pause.scores.length === 1 ? '' : 's'}</p>` : ''}
+    </div>
+    <div class="row">${pool.length >= 4
+      ? `<button type="button" id="start-pause">Play ${Math.min(PAUSE_PER_SESSION, pool.length)} positions</button>`
+      : `<button type="button" disabled>${ctx.review ? 'Not enough timed games' : 'Ready after the deep review'}</button>`}</div>
+  </article>`;
+}
+
+async function pauseSession(ctx: TrainCtx, state: TrainState) {
+  const pool = ctx.review?.pause ?? [];
+  const picks = pickPauseSession(pool, new Set(state.pause.seen), PAUSE_PER_SESSION);
+  if (!picks.length) return;
+  const fast = fastFor(ctx.h.mainTimeClass);
+  const results = await runPause(ctx, picks, fast, back(ctx));
+  if (!results) return;
+  if (!results.length) return finish(ctx, state, 'Nothing scored', ['The engine couldn’t check your answers this time. Try again in a moment.']);
+  const { pct } = scorePause(results, fast);
+  state.pause = {
+    seen: [...new Set([...state.pause.seen, ...picks.map((p) => p.id)])].slice(-200),
+    scores: [...state.pause.scores, { day: todayKey(), pct }],
+  };
+  const crit = results.filter((r) => r.kind === 'critical');
+  const rout = results.filter((r) => r.kind === 'routine');
+  const slow = rout.filter((r) => r.correct && r.secs > Math.max(3, fast)).length;
+  await finish(ctx, state, `Clock Sense ${pct}%`, [
+    `Critical moments: you held ${crit.filter((r) => r.correct).length} of ${crit.length}.`,
+    `Routine moves: ${rout.filter((r) => r.correct).length - slow} of ${rout.length} played well and fast${slow ? `, ${slow} sound but slow` : ''}.`,
+    crit.some((r) => !r.correct) ? 'The critical ones you missed are the moves that decide your games. Next time you see a capture, check or threat on the board, stop and look for their best reply.' : 'You slowed down where it mattered. That habit wins games.',
+  ]);
 }
 
 // ---------------------------------------------------------------- lessons
@@ -397,6 +449,7 @@ function progressHtml(ctx: TrainCtx, state: TrainState): string {
     ['Games under 10 seconds', pct(last.under10Share), delta(first!.under10Share, last.under10Share, true, pct)],
     ['Puzzle rating', String(last.puzzleRating), delta(first!.puzzleRating, last.puzzleRating, false, (x) => String(x))],
     ['Cards answered right', state.answers.total ? pct(last.cardsRight) : '–', ''],
+    ['Clock Sense', state.pause.scores.length ? `${state.pause.scores.at(-1)!.pct}%` : '–', state.pause.scores.length >= 2 ? delta(state.pause.scores[0].pct, state.pause.scores.at(-1)!.pct, false, (x) => `${x}`) : ''],
   ] : [];
   return `<div class="progress-grid">
     <div class="block">

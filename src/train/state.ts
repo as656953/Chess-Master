@@ -22,6 +22,8 @@ export interface TrainState {
   /** answers to cards, all time */
   answers: { right: number; total: number };
   progress: Snapshot[];
+  /** "Pause or play?" (Clock Sense): positions seen and session scores */
+  pause: { seen: string[]; scores: { day: string; pct: number }[] };
 }
 
 const key = (site: Source, name: string) => `${site}:${name.toLowerCase()}:train`;
@@ -51,6 +53,7 @@ async function readTrain(site: Source, name: string, startRating: number): Promi
     playouts: s?.playouts ?? {},
     answers: s?.answers ?? { right: 0, total: 0 },
     progress: s?.progress ?? [],
+    pause: s?.pause ?? { seen: [], scores: [] },
   };
 }
 

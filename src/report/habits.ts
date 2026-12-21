@@ -5,8 +5,10 @@
  */
 import type { History } from '../stats/history';
 import type { Patterns } from '../engine/patterns';
+import { thinkSignal, type ThinkProfile } from '../stats/think';
+import { stopRule, type StopRule } from '../stats/stoprule';
 
-export type HabitId = 'clock' | 'hanging' | 'conversion' | 'punish' | 'opening' | 'tilt' | 'endgame';
+export type HabitId = 'clock' | 'think' | 'hanging' | 'conversion' | 'punish' | 'opening' | 'tilt' | 'endgame';
 
 export interface Habit {
   id: HabitId;
@@ -29,9 +31,27 @@ const CLOCK_RULES: Record<string, string> = {
 };
 
 const pct = (x: number) => `${Math.round(x)}%`;
+const NUM: Record<number, string> = { 1: 'one', 2: 'two', 3: 'three' };
 
-export function pickHabits(h: History, p: Omit<Patterns, 'worst'> | null, max = 3): Habit[] {
+/** "After 2 losses in a row you score 34%, against 52% when you're not on a losing streak." */
+export function stopRuleText(r: StopRule): string {
+  const streak = r.afterLosses === 1 ? 'a loss' : `${r.afterLosses}${r.afterLosses === 3 ? ' or more' : ''} losses in a row`;
+  const cap = r.sessionCap ? ` Long sessions hurt too: from game ${r.sessionCap.from.split(/[-+]/)[0]} of a session you score ${pct(r.sessionCap.score)}, against ${pct(r.sessionCap.fresh)} in your first three.` : '';
+  return `After ${streak} you score ${pct(r.scoreAfter)}, against ${pct(r.baseline)} when you’re not on a losing streak (${r.games} games).${cap}`;
+}
+
+export function pickHabits(h: History, p: Omit<Patterns, 'worst'> | null, max = 3, think: ThinkProfile | null = null): Habit[] {
   const out: Habit[] = [];
+  const sig = think ? thinkSignal(think) : null;
+  if (think && sig && p?.games) {
+    out.push({
+      id: 'think',
+      title: 'Slow down when it matters',
+      body: `${pct((100 * think.fastCritical) / Math.max(1, think.timedCritical))} of the moments where only one move held got less than ${think.fast} seconds from you, and you went wrong in ${pct(sig.fastRate * 100)} of those, against ${pct(sig.slowRate * 100)} when you took your time. Save your thinking for positions with checks, captures and threats on the board, and play the obvious moves fast.`,
+      drill: 'Play “Pause or play?” in the Train tab three times a week: your own positions, some critical, some routine.',
+      severity: (think.fastCriticalErrors / p.games) * 0.5,
+    });
+  }
   const tt = h.timeTrouble[h.mainTimeClass];
   if (tt && tt.hitUnder10s >= 10 && tt.scoreWhenNot - tt.scoreWhenLow >= 10) {
     const lost = (tt.hitUnder10s * (tt.scoreWhenNot - tt.scoreWhenLow)) / 100 / tt.games;
@@ -101,12 +121,16 @@ export function pickHabits(h: History, p: Omit<Patterns, 'worst'> | null, max = 
   }
 
   const { afterLoss, afterWin } = h.tilt;
+  const rule = h.sessions ? stopRule(h.sessions) : null;
   if (afterLoss.n >= 30 && afterWin.score - afterLoss.score >= 8) {
+    const k = rule?.afterLosses ?? 2;
     out.push({
       id: 'tilt',
-      title: 'Stop after two losses',
-      body: `Right after a loss you score ${pct(afterLoss.score)}; right after a win, ${pct(afterWin.score)}. Two losses in a row means a 10-minute break.`,
-      drill: 'Set a rule: two losses in a row ends the session.',
+      title: `Stop after ${k === 1 ? 'a loss' : `${NUM[k]} losses`}`,
+      body: rule
+        ? `${stopRuleText(rule)} Right after a win you score ${pct(afterWin.score)}.`
+        : `Right after a loss you score ${pct(afterLoss.score)}; right after a win, ${pct(afterWin.score)}. Two losses in a row means a 10-minute break.`,
+      drill: `Set a rule: ${k === 1 ? 'a loss' : `${NUM[k]} losses in a row`} ends the session.`,
       severity: (((afterWin.score - afterLoss.score) / 100) * afterLoss.n) / h.total,
     });
   }
@@ -116,6 +140,7 @@ export function pickHabits(h: History, p: Omit<Patterns, 'worst'> | null, max = 
 
 const HEADLINES: Record<HabitId, string> = {
   clock: 'You don’t lose to better players. You lose to your clock.',
+  think: 'You play the moves that matter as fast as the ones that don’t.',
   hanging: 'Your games are decided by pieces left hanging.',
   conversion: 'You get winning positions. The problem is finishing them.',
   punish: 'Your opponents give you chances you don’t take.',

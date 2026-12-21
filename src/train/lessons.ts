@@ -21,7 +21,7 @@ export const LESSONS: Lesson[] = [
       'Most games below 1500 are decided by a piece left where it can be taken. Not by deep tactics: by one-move captures.',
       'Before every move, look at the board from your opponent’s side for three seconds. List their checks, their captures, and anything your move stops defending.',
       'Do it especially when your move is a capture or a check. Those feel forcing, so we stop looking. Your own queen moves need the check most: a queen that lands on a square a knight or bishop covers is lost for that piece.',
-      'Blunder-check mode in the drills makes you tap through the three questions before each answer, until it becomes automatic.',
+      'The coach in the drills reminds you of the three questions on positions where they matter, until asking them is automatic.',
     ],
   },
   {
@@ -61,6 +61,16 @@ export const LESSONS: Lesson[] = [
       'Play recaptures, forced replies and familiar opening moves fast. Save your thinking for captures, checks, and the moment the position changes character.',
       'Set yourself a budget per move and keep a reserve for the endgame. In 3+2, never let a single think go past 15 seconds unless it’s a forcing sequence.',
       'Speed rounds train the other half: recognising simple tactics instantly, so low-clock moves stay safe.',
+    ],
+  },
+  {
+    id: 'think', title: 'Which moves deserve your time?', minutes: 3, habits: ['think'], themes: ['defensiveMove', 'intermezzo'],
+    rule: 'Spend your clock where only one move holds. Play the obvious moves fast.',
+    body: [
+      'Most moves in a game are routine: a recapture, a developing move, the only reply to a check. Almost anything sensible works, and thinking hard there just burns clock.',
+      'A few moves in every game are critical: only one move keeps the balance and the rest lose. Those are the moves that decide games, and they are the ones club players tend to play quickly.',
+      'The signals: a capture, a check or a threat on the board (theirs or yours), a pawn break, a moment where the position is about to open. When you see one, stop and look for their best reply before you move.',
+      'Your report shows how your time split between the two. The “Pause or play?” drill trains the recognition with your own positions.',
     ],
   },
   {

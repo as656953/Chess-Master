@@ -82,3 +82,23 @@ describe('pickHabits', () => {
     expect(habits.length).toBeGreaterThan(0);
   });
 });
+
+describe('think habit (Clock Sense)', async () => {
+  const { pickHabits } = await import('../src/report/habits');
+  const { thinkProfile } = await import('../src/stats/think');
+  const mv = (o: object, n: number) => Array.from({ length: n }, (_, i) => ({ gap: 0.3, legal: 30, recapture: false, secs: 2, winDrop: 0, label: null, moveNo: i + 1, ...o }));
+  const h = { timeTrouble: {}, mainTimeClass: 'blitz', lossHow: [], openings: [], total: 100, tilt: { afterLoss: { n: 0, score: 50 }, afterWin: { n: 0, score: 50 } } } as never;
+  const p = { games: 10, gamesWithHungPiece: 0, thrown: 0, oppBlunders: 0, missedPunish: 0, byPhase: {}, blundersAllowingCapture: {} } as never;
+
+  it('appears when fast critical moves go wrong much more often than slow ones', () => {
+    const think = thinkProfile([{ id: 'g', url: 'u', moves: [...mv({ label: 'blunder' }, 6), ...mv({}, 10), ...mv({ secs: 20 }, 10)] }]);
+    const habits = pickHabits(h, p, 3, think);
+    expect(habits[0]?.id).toBe('think');
+    expect(habits[0].body).toMatch(/less than 5 seconds/);
+  });
+
+  it('stays away when slow thinking doesn’t help', () => {
+    const think = thinkProfile([{ id: 'g', url: 'u', moves: [...mv({ label: 'blunder' }, 6), ...mv({}, 10), ...mv({ secs: 20, label: 'blunder' }, 6), ...mv({ secs: 20 }, 4)] }]);
+    expect(pickHabits(h, p, 3, think).some((x) => x.id === 'think')).toBe(false);
+  });
+});

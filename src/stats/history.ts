@@ -1,6 +1,7 @@
 import type { Color, Game, WDL } from '../types';
 import { countBy, groupBy, wdl } from './wdl';
 import { timeTrouble, avgClockAfterMove, type TimeTrouble } from './clock';
+import { sessionStats, type SessionStats } from './stoprule';
 
 export interface OpeningRow extends WDL {
   color: Color;
@@ -26,6 +27,8 @@ export interface History {
   avgClockAfter15: number | null;
   ratingGap: { vsHigher: WDL; vsSimilar: WDL; vsLower: WDL };
   tilt: { afterLoss: WDL; afterWin: WDL };
+  /** results by losing streak and by game number within a session (stop rule) */
+  sessions: SessionStats;
   openings: OpeningRow[];
   monthly: MonthRow[];
 }
@@ -78,6 +81,7 @@ export function buildHistory(input: readonly Game[]): History {
       vsLower: wdl(games.filter((g) => g.oppRating < g.rating - 50)),
     },
     tilt: { afterLoss: wdl(afterLoss), afterWin: wdl(afterWin) },
+    sessions: sessionStats(games),
     openings,
     monthly,
   };
