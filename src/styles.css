@@ -347,3 +347,7 @@ button.ghost kbd { background: rgba(255, 255, 255, .12); }
 #moments article > a, .strip-fig figcaption a, .drill-side p.small a, .lesson-example a { display: inline-block; padding-block: 13px; margin-block: -13px; }
 /* .session is 2 columns between ~734px and ~1111px wide: let an odd last card take the whole row */
 @media (min-width: 734px) and (max-width: 1111px) { .session > .block:last-child:nth-child(odd) { grid-column: 1 / -1; } }
+/* habits and rule boxes: a plain panel, not a coloured side stripe */
+.habit { border-left: 0; padding: 18px 20px; background: var(--panel); border-radius: 10px; }
+.habit h3 { color: var(--ink); }
+.rule-box { border-left: 0; border: 1px solid var(--acc-sh); }
