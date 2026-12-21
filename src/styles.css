@@ -335,3 +335,8 @@ kbd { font: 700 11px/1 system-ui, sans-serif; padding: 2px 5px; border-radius: 4
 button.ghost kbd { background: rgba(255, 255, 255, .12); }
 @media (hover: none) { kbd { display: none; } }
 .status.miss { color: var(--bad-t); }
+
+/* design review */
+.big { white-space: nowrap; font-size: clamp(44px, 7vw, 88px); }
+.big .low { color: var(--bad-t); }
+.big .vs { font-size: .4em; font-weight: 700; color: var(--mut); vertical-align: .35em; letter-spacing: 0; }

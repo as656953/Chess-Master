@@ -54,7 +54,7 @@ function hero({ h }: Ctx, habits: Habit[]): string {
   const tt = h.timeTrouble[h.mainTimeClass];
   const panel = tt && tt.hitUnder10s >= 10
     ? `<div class="panel">
-        <div class="big">${Math.round(tt.scoreWhenLow)}% vs ${Math.round(tt.scoreWhenNot)}%</div>
+        <div class="big"><span class="low">${Math.round(tt.scoreWhenLow)}%</span> <span class="vs">vs</span> ${Math.round(tt.scoreWhenNot)}%</div>
         <p><strong>Your ${esc(h.mainTimeClass)} score when your clock drops under 10 seconds, against when it doesn't.</strong> That happens in ${Math.round(tt.share * 100)}% of your ${esc(h.mainTimeClass)} games.</p>
         <div class="bars">${bar('Clock stayed ≥ 10s', tt.scoreWhenNot, 100, `${tt.scoreWhenNot}%`)}${bar('Clock fell < 10s', tt.scoreWhenLow, 100, `${tt.scoreWhenLow}%`)}</div>
         <p class="small">Score = wins + half of draws, from the clock times in every game record.</p>
