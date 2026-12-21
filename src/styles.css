@@ -343,3 +343,5 @@ button.ghost kbd { background: rgba(255, 255, 255, .12); }
 @media (max-width: 520px) { .panel .bar span { white-space: normal; line-height: 1.25; } }
 /* blunder counts are a warning, not a success: amber, not green */
 .bars.lt { color: #e8a33d; }
+/* small inline links get a 44px tap area without moving the layout */
+#moments article > a, .strip-fig figcaption a, .drill-side p.small a, .lesson-example a { display: inline-block; padding-block: 13px; margin-block: -13px; }
