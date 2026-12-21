@@ -31,8 +31,7 @@ export function renderReport(ctx: Ctx): string {
     ctx.review ? thinkSection(ctx.review.think) : '',
     ctx.review ? leaks(ctx.review) : '',
     ctx.review ? moments(ctx) : '',
-    habitsSection(habits, !!ctx.review),
-    stopRuleCard(ctx.h, habits),
+    habitsSection(habits, !!ctx.review, stopRuleCard(ctx.h, habits)),
     openings(ctx.h),
     plan(habits),
     signup(),
@@ -135,18 +134,19 @@ function moments({ review }: Ctx): string {
     </article>`).join('')}</div></div></section>`;
 }
 
-function habitsSection(habits: Habit[], reviewed: boolean): string {
-  if (!habits.length) return '';
+function habitsSection(habits: Habit[], reviewed: boolean, extra = ''): string {
+  if (!habits.length) return extra ? `<section class="band"><div class="wrap">${extra}</div></section>` : '';
   return `<section class="band"><div class="wrap"><h2>${habits.length === 1 ? 'The habit' : `${habits.length} habits`} to fix, in this order</h2>
     <div class="grid2">${habits.map((x, i) => `<div class="habit"><h3>${i + 1} · ${esc(x.title)}</h3><p>${esc(x.body)}</p></div>`).join('')}</div>
     ${reviewed ? '' : '<p class="small mut">More habits (hung pieces, won games not won) appear when the deep review finishes.</p>'}
+    ${extra}
   </div></section>`;
 }
 
 function stopRuleCard(h: History, habits: Habit[]): string {
   const r = h.sessions ? stopRule(h.sessions) : null;
   if (!r || habits.some((x) => x.id === 'tilt')) return '';
-  return `<section class="band"><div class="wrap"><div class="rule-box"><strong>Your stop rule: ${r.afterLosses === 1 ? 'stop after a loss' : `stop after ${r.afterLosses} losses in a row`}</strong><p>${esc(stopRuleText(r))}</p></div></div></section>`;
+  return `<div class="rule-box stop-rule"><strong>Your stop rule: ${r.afterLosses === 1 ? 'stop after a loss' : `stop after ${r.afterLosses} losses in a row`}</strong><p>${esc(stopRuleText(r))}</p></div>`;
 }
 
 function openings(h: History): string {

@@ -351,3 +351,4 @@ button.ghost kbd { background: rgba(255, 255, 255, .12); }
 .habit { border-left: 0; padding: 18px 20px; background: var(--panel); border-radius: 10px; }
 .habit h3 { color: var(--ink); }
 .rule-box { border-left: 0; border: 1px solid var(--acc-sh); }
+.stop-rule { margin: 24px 0 0; }
