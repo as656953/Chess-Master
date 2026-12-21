@@ -56,7 +56,7 @@ function hero({ h }: Ctx, habits: Habit[]): string {
     ? `<div class="panel">
         <div class="big"><span class="low">${Math.round(tt.scoreWhenLow)}%</span> <span class="vs">vs</span> ${Math.round(tt.scoreWhenNot)}%</div>
         <p><strong>Your ${esc(h.mainTimeClass)} score when your clock drops under 10 seconds, against when it doesn't.</strong> That happens in ${Math.round(tt.share * 100)}% of your ${esc(h.mainTimeClass)} games.</p>
-        <div class="bars">${bar('Clock stayed ≥ 10s', tt.scoreWhenNot, 100, `${tt.scoreWhenNot}%`)}${bar('Clock fell < 10s', tt.scoreWhenLow, 100, `${tt.scoreWhenLow}%`)}</div>
+        <div class="bars">${bar('Clock stayed ≥\u00a010s', tt.scoreWhenNot, 100, `${tt.scoreWhenNot}%`)}${bar('Clock fell <\u00a010s', tt.scoreWhenLow, 100, `${tt.scoreWhenLow}%`)}</div>
         <p class="small">Score = wins + half of draws, from the clock times in every game record.</p>
       </div>`
     : `<div class="panel"><div class="big">${h.byTimeClass[h.mainTimeClass]?.score ?? 0}%</div><p><strong>Your ${esc(h.mainTimeClass)} score over ${int(h.byTimeClass[h.mainTimeClass]?.n ?? 0)} games.</strong> Not enough clock data for a time-trouble reading.</p></div>`;
