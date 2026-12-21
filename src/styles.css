@@ -340,3 +340,4 @@ button.ghost kbd { background: rgba(255, 255, 255, .12); }
 .big { white-space: nowrap; font-size: clamp(44px, 7vw, 88px); }
 .big .low { color: var(--bad-t); }
 .big .vs { font-size: .4em; font-weight: 700; color: var(--mut); vertical-align: .35em; letter-spacing: 0; }
+@media (max-width: 520px) { .panel .bar span { white-space: normal; line-height: 1.25; } }
