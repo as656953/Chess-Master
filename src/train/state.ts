@@ -1,0 +1,87 @@
+/** Per-player training state in IndexedDB: the card deck and the puzzle rating. */
+import type { Source } from '../types';
+import { getItem, setItem } from '../store';
+import type { TrainCard } from './cards';
+import { isDue } from './srs';
+import type { Snapshot } from './progress';
+
+export interface PuzzleState {
+  rating: number;
+  seen: string[];
+  solved: number;
+  failed: number;
+}
+
+export interface TrainState {
+  deck: TrainCard[];
+  puzzles: PuzzleState;
+  /** day keys ("2026-12-21") with at least one finished session, for the streak */
+  days: string[];
+  /** play-out results by id (game id for conversions, endgame id for endgame drills) */
+  playouts: Record<string, { tries: number; won: number }>;
+  /** answers to cards, all time */
+  answers: { right: number; total: number };
+  progress: Snapshot[];
+}
+
+const key = (site: Source, name: string) => `${site}:${name.toLowerCase()}:train`;
+
+/**
+ * One live TrainState object per player, shared by every screen and background job, so a save can never
+ * write back an older copy (each caller mutates the same object; saves serialize it as it is now).
+ */
+const live = new Map<string, Promise<TrainState>>();
+
+export function loadTrain(site: Source, name: string, startRating: number): Promise<TrainState> {
+  const k = key(site, name);
+  let p = live.get(k);
+  if (!p) {
+    p = readTrain(site, name, startRating);
+    live.set(k, p);
+  }
+  return p;
+}
+
+async function readTrain(site: Source, name: string, startRating: number): Promise<TrainState> {
+  const s = await getItem<TrainState>(key(site, name));
+  return {
+    deck: s?.deck ?? [],
+    puzzles: s?.puzzles ?? { rating: Math.max(600, startRating), seen: [], solved: 0, failed: 0 },
+    days: s?.days ?? [],
+    playouts: s?.playouts ?? {},
+    answers: s?.answers ?? { right: 0, total: 0 },
+    progress: s?.progress ?? [],
+  };
+}
+
+export async function saveTrain(site: Source, name: string, s: TrainState): Promise<void> {
+  await setItem(key(site, name), s);
+}
+
+export function dueCards(deck: readonly TrainCard[], now = new Date()): TrainCard[] {
+  return deck.filter((c) => isDue(c.srs, now)).sort((a, b) => new Date(a.srs.dueAt).getTime() - new Date(b.srs.dueAt).getTime());
+}
+
+/** How often each theme shows up in the player's own mistakes, most frequent first. */
+export function weakThemes(deck: readonly TrainCard[]): { theme: string; weight: number }[] {
+  const m = new Map<string, number>();
+  for (const c of deck) {
+    if (c.kind !== 'mistake' && c.kind !== 'punish') continue;
+    for (const t of c.themes) if (t !== 'punish') m.set(t, (m.get(t) ?? 0) + 1 + c.srs.lapses);
+  }
+  return [...m].map(([theme, weight]) => ({ theme, weight })).sort((a, b) => b.weight - a.weight);
+}
+
+export function todayKey(d = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Consecutive days with training, ending today or yesterday. */
+export function streak(days: readonly string[], now = new Date()): number {
+  const set = new Set(days);
+  let n = 0;
+  const d = new Date(now);
+  if (!set.has(todayKey(d))) d.setDate(d.getDate() - 1);
+  while (set.has(todayKey(d))) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}

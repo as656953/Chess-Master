@@ -1,0 +1,73 @@
+# Chess Coach (v0)
+
+A free "enter your username" chess improvement report for chess.com and Lichess players.
+Everything runs in the browser: there's no server and no per-user cost.
+
+- **Full history, no engine:** results, clock "panic line" (score when under 10s vs not), openings,
+  rating gap and tilt. All 3,202 games of one test account load in about 9s.
+- **Deep review:** Stockfish 19 (lite, single-threaded WASM, in a Web Worker) checks every move of
+  the last 50 games at depth 12, in about 90s.
+- **Trust rule:** a mistake is shown only if a depth-18 re-check still calls it a blunder.
+- **Three habits + a two-week plan:** rule-based, built from the player's own numbers
+  (`src/report/habits.ts`).
+
+**Train tab** (`src/train/`, `src/openings/`): turns the report into practice.
+- Mistake deck: verified mistakes from your own games, tagged by tactic, on FSRS spaced repetition (ts-fsrs).
+- Puzzles matched to your weak themes, speed rounds (15s), and puzzles from your own openings (Lichess puzzle DB, CC0).
+- Blunder-check mode (checks/captures/threats before each answer), conversion trainer and endgame essentials
+  (play-outs against a strength-limited Stockfish, judged with the Lichess tablebase), opening repertoire
+  (tree from your games + engine check), lessons, a progress tracker and a clock curve.
+
+Product context and research: the "Chess coach app brief" artifact.
+
+## Run
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm test           # vitest: 91 tests, including the real WASM engine under Node
+npm run build      # tsc + vite build -> dist/ (static; any host works)
+```
+
+## Layout
+
+```
+src/ingest/    chess.com + Lichess fetchers, normalize to one Game type
+src/stats/     engine-free history stats
+src/engine/    UCI client, per-move review, cross-game patterns, deep re-check
+src/report/    habits, explanations, board, HTML rendering
+src/pipeline.ts  fetch -> cache (IndexedDB) -> stats -> review
+public/engine/   stockfish-19-lite-single.{js,wasm} (copied from the `stockfish` npm package)
+reference/       the Python prototype the TS port was checked against
+```
+
+## Data build steps (run once; outputs are in `public/`)
+
+```bash
+node tools/build-openings.ts            # lichess-org/chess-openings (CC0) -> public/openings/book.json
+# download https://database.lichess.org/lichess_db_puzzle.csv.zst (CC0, ~311 MB) into .tmp/, then:
+node tools/build-puzzles.ts             # -> public/puzzles/ (~42k puzzles, 611 files, ~7 MB). Needs the zstd CLI.
+```
+
+## Golden tests
+
+`tests/stats.golden.test.ts` and `tests/patterns.golden.test.ts` check the TS port against the
+Python prototype's output (`reference/*.json`) on a real account's games. The fixtures live in
+`tests/fixtures/golden/`, which is gitignored (it's one player's full history). Without the
+fixtures these tests skip.
+
+## Known limits (v0)
+
+- Lichess sends anonymous exports at about 20 games/second, so the first Lichess load takes only
+  the most recent 1,000 games (about 45s). Refresh fetches only new games.
+- The email sign-up is stored only in this browser (`saveSignup` in `src/main.ts` is where a real
+  form endpoint plugs in).
+- Lichess returns 404 to requests with no browser user-agent (e.g. bare curl). Browsers are fine.
+- The Lichess opening explorer now requires a token, so there's no masters-database comparison yet (needs a backend).
+- Training progress lives in this browser's IndexedDB; syncing across devices needs accounts (planned Pro feature).
+
+## Licenses
+- Stockfish (in `public/engine/`) is GPL-3.0; its license and source links ship with it
+  (`COPYING.txt`, `NOTICE.txt`). It runs as a separate worker file, but check the GPL terms
+  before selling the app.
+- cm-chessboard is MIT (`public/cm/LICENSE`). Lichess puzzles and chess-openings data are CC0.

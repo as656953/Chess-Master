@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My chess coaching report</title>
+<meta name="claude:search" content="A personal chess coaching report built from a player's chess.com game history and a Stockfish analysis of recent blitz games. It shows how the clock affects results, where mistakes happen, six key positions drawn as chess boards with the move played and the better move, opening scores, and a two-week training plan. Dark wood-and-slate chess styling.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#16181b;--ink:#f2ede4;--mut:#b4ab9c;--line:#33363b;--panel:#1f2226;--lt:#f0d9b5;--dk:#b58863;--acc:#ff5a36;--ok:#7fd1a8}
+*{box-sizing:border-box;min-width:0}
+html,body{background:var(--bg)}
+body{margin:0;color:var(--ink);font:16.5px/1.6 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,60px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,52px);line-height:1.05;margin:0 0 14px;font-weight:800;font-stretch:112%;letter-spacing:-.01em}
+h2{font-size:clamp(24px,3vw,34px);line-height:1.1;margin:0 0 14px;font-weight:800;font-stretch:110%}
+h3{font-size:18px;margin:0 0 6px}
+p{margin:0 0 12px;max-width:70ch}
+.mut{color:var(--mut)}.small{font-size:14px}
+a{color:var(--lt)}
+.scroll{overflow-x:auto;display:flex;gap:18px;border-bottom:1px solid var(--line)}
+.scroll a{flex:none;color:var(--ink);text-decoration:none;font-weight:600;font-size:14px;padding:12px 0}
+.scroll a:hover,.scroll a:focus-visible{color:var(--acc)}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,52px);align-items:center}
+@media(max-width:820px){.hero{grid-template-columns:minmax(0,1fr)}}
+.clockpanel{background:var(--lt);color:#1d140c;padding:clamp(20px,3vw,32px);border-radius:6px}
+.clockpanel p{color:#1d140c}
+.big{font-size:clamp(56px,9vw,100px);font-weight:800;line-height:1;font-stretch:115%;letter-spacing:-.02em}
+.bars{display:grid;gap:10px;margin:14px 0}
+.bar{display:grid;grid-template-columns:10em minmax(0,1fr) 3.6em;gap:10px;align-items:center;font-size:14px}
+.bar i{display:block;height:24px;border-radius:2px;background:currentColor}
+.bar b{text-align:right}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:20px}
+.fig{border-top:2px solid var(--line);padding-top:10px}
+.fig .n{font-size:clamp(34px,4vw,46px);font-weight:800;line-height:1.05;font-stretch:112%}
+.fig .n.a{color:var(--acc)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:28px}
+.alt{background:var(--panel)}
+.moments{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:28px}
+.board{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1;width:100%;max-width:360px;border:3px solid #3a2a1c;border-radius:3px;overflow:hidden}
+.sq{display:grid;place-items:center;font-size:clamp(26px,6.4vw,40px);line-height:1;position:relative;user-select:none}
+.sq.l{background:var(--lt)}.sq.d{background:var(--dk)}
+.sq.p{box-shadow:inset 0 0 0 4px var(--acc)}
+.sq.b{box-shadow:inset 0 0 0 4px #1e8a5a}
+.pw{color:#fdfbf7;-webkit-text-stroke:1.5px #1b1b1b;paint-order:stroke fill;text-shadow:0 1px 0 #0004}
+.pb{color:#141414}
+.mv{margin-top:10px}
+.tag{display:inline-block;font-size:13px;font-weight:700;padding:2px 8px;border-radius:3px;margin-right:6px}
+.tag.p{background:var(--acc);color:#16181b}.tag.b{background:#1e8a5a;color:#fff}
+.line{font-size:14px;color:var(--mut)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px 9px 0;border-bottom:1px solid var(--line)}
+th{font-size:13px;color:var(--mut);font-weight:600}
+td.num{font-variant-numeric:tabular-nums}
+.meter{display:block;height:8px;border-radius:2px;background:var(--line);margin-top:4px;max-width:160px}
+.meter i{display:block;height:100%;border-radius:2px}
+.plan{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:22px}
+.plan div{background:var(--panel);padding:18px;border-radius:6px}
+ol,ul{padding-left:1.2em;margin:0 0 12px}li{margin-bottom:6px;max-width:70ch}
+.habit{border-left:4px solid var(--acc);padding-left:14px}
+@media(max-width:600px){table{font-size:13px}.bar{grid-template-columns:7.5em minmax(0,1fr) 3.2em}}
+</style>
+</head>
+<body>
+
+<nav class="band" style="padding-block:0"><div class="wrap scroll" aria-label="Sections">
+  <a href="#top">Summary</a><a href="#leaks">Where points leak</a><a href="#moments">Six moments</a><a href="#habits">Three habits</a><a href="#openings">Openings</a><a href="#plan">Two-week plan</a>
+</div></nav>
+
+<section class="band" id="top"><div class="wrap hero">
+  <div>
+    <p class="mut small">magmuscarlsun · chess.com · 3,202 games (Dec 2022 – 21 Dec 2026) plus a Stockfish 19 review of your last 64 blitz games</p>
+    <h1>You don't lose to better players. You lose to your clock.</h1>
+    <p>You're playing well right now. Your blitz rating finished this week at 1096 and touched 1118, the highest it has ever been. The problems are clear and fixable. Under time pressure you hang your queen to one-move captures, and you let winning positions slip. In 21 of your last 64 games you were at least +3 and still didn't win.</p>
+    <p>Your openings are fine and you don't tilt. Clock discipline and a 3-second blunder check will gain you more rating points than any opening course.</p>
+  </div>
+  <div class="clockpanel">
+    <div class="big">30% vs 61%</div>
+    <p><strong>Your blitz score when your clock drops under 10 seconds, against when it doesn't.</strong> That happened in 866 of your 2,577 blitz games. 518 of your losses were on time.</p>
+    <div class="bars" id="clock"></div>
+    <p class="small" style="margin:0">Score = wins + half of draws. Taken from the clock times stored in every game record.</p>
+  </div>
+</div></section>
+
+<section class="band alt"><div class="wrap figs" id="figs"></div></section>
+
+<section class="band" id="leaks"><div class="wrap">
+  <h2>The middlegame between 2:00 and 0:10 is where it goes wrong</h2>
+  <div class="grid2">
+    <div>
+      <h3>Average centipawn loss by clock left (last 64 games)</h3>
+      <p class="small mut">Lower is better. 100 = about a pawn thrown away per move.</p>
+      <div class="bars" id="byclock" style="color:var(--acc)"></div>
+      <p class="small">With more than 2 minutes on the clock you play solid chess (average loss 50). Below 2 minutes, that average triples. You aren't slow in the opening: after move 15 you still have 2:16 of your 3:00 on average. The time drains away in the middlegame.</p>
+    </div>
+    <div>
+      <h3>Blunders per 100 moves by phase</h3>
+      <p class="small mut">198 blunders in 2,363 of your moves</p>
+      <div class="bars" id="byphase" style="color:var(--lt)"></div>
+      <p class="small">The middlegame produces 120 of your 198 blunders. In 92 of all your blunders, the opponent's best reply simply captured something you left hanging. 15 of those were rooks or queens.</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="band alt" id="moments"><div class="wrap">
+  <h2>Six moments: four queens walked into a capture</h2>
+  <p>Red is the move you played. Green is the engine's move. Each board is shown from your side. Four of the six had under 25 seconds on the clock. All six eval swings were checked with a deeper engine search.</p>
+  <div class="moments" id="mlist"></div>
+</div></section>
+
+<section class="band" id="habits"><div class="wrap">
+  <h2>Three habits to fix, in this order</h2>
+  <div class="grid2">
+    <div class="habit"><h3>1 · The 3-second safety check</h3><p>Before every queen or rook move, ask: <em>can it be captured? Is it on a line with an enemy bishop, rook or queen behind one of my pieces?</em> Four of the six moments above fail this one question.</p></div>
+    <div class="habit"><h3>2 · A clock rule for 3+2</h3><p>Use your increment. Below 1:00, make simple safe moves and stop calculating long lines. Above 1:00, no single think in the middlegame longer than 15 seconds unless it involves checks or captures. Aim to reach move 30 with at least 1:00 left.</p></div>
+    <div class="habit"><h3>3 · When you're winning, simplify</h3><p>21 games were won positions that you didn't win: 5 lost on time, 6 resigned, 4 checkmated, 6 drawn. At +3, trade pieces (especially queens), put your king safe and push passed pawns. Don't hunt for mate.</p></div>
+  </div>
+  <p style="margin-top:18px">A bonus habit: your opponents blundered 194 times in these 64 games, and 77 times (40%) you replied with a mistake of your own. After every opponent move, ask <em>“what did that move leave undefended?”</em></p>
+</div></section>
+
+<section class="band alt" id="openings"><div class="wrap">
+  <h2>Openings: mostly fine, two lines to repair</h2>
+  <p>All 3,202 games. Lines with at least 25 games. A score of 50% is par.</p>
+  <div style="overflow-x:auto"><table>
+    <thead><tr><th>Opening</th><th>As</th><th>Games</th><th>Score</th></tr></thead>
+    <tbody id="ops"></tbody>
+  </table></div>
+  <p class="small" style="margin-top:12px">To repair: the <strong>Caro-Kann Advance</strong> (44% over 135 games, your most-played problem line) and the <strong>Sicilian as Black</strong> outside the Old Sicilian/Bowdler lines (35%). Your Italian Two Knights (63%) and King's Indian setups (58%) are working, so keep them. Against higher-rated players you score 18.5%; against similar ratings, 50.6%. Your play is about right for your rating, so the clock is the lever.</p>
+</div></section>
+
+<section class="band" id="plan"><div class="wrap">
+  <h2>Two-week plan, about 30 minutes a day</h2>
+  <div class="plan">
+    <div><h3>Every day (15 min)</h3><ul><li>10 min of puzzles themed <em>hanging piece</em> and <em>discovered attack</em> (chess.com or Lichess puzzle themes).</li><li>Before each game, say your clock rule out loud once.</li></ul></div>
+    <div><h3>Every day (play)</h3><ul><li>Week 1: play 2 games of 10+5 rapid before any blitz. You score 54% in rapid vs 51% in blitz, and slower games build the safety-check habit.</li><li>Week 2: back to 3+2, keeping the clock rule.</li></ul></div>
+    <div><h3>After each session (5 min)</h3><ul><li>Open one loss. Find the move where it turned. Write one line: what you missed and how much clock you had.</li></ul></div>
+    <div><h3>Twice a week (15 min)</h3><ul><li>Take one of your won-but-not-won positions from the six above and play it out against the computer at 3+2 until you convert.</li><li>Learn one plan against the Caro-Kann Advance (e.g. …c5 and …Nc6 pressure on d4).</li></ul></div>
+  </div>
+  <p style="margin-top:18px"><strong>How to know it's working:</strong> after two weeks, under-10-second games should drop from 1 in 3 toward 1 in 5, and queen or rook blunders from about 1 per 5 games toward 1 per 10. Ask me to re-run this report then and we'll compare.</p>
+  <p class="small mut">Method: Stockfish 19 at depth 16 on every position of the last 64 games (16–21 Dec 2026, all 3+2). Moves are labeled by drop in win chance: inaccuracy ≥10%, mistake ≥20%, blunder ≥30%. Positions already decided (±8 pawns) are left out of the averages. Full-history numbers come from game records, without an engine.</p>
+</div></section>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const bars=(id,rows,max,fmt)=>document.getElementById(id).innerHTML=rows.map(([l,v])=>`<div class="bar"><span>${esc(l)}</span><i style="width:${Math.max(2,v/max*100)}%"></i><b>${fmt(v)}</b></div>`).join('');
+
+bars('clock',[["Clock stayed ≥ 10s",60.8],["Clock fell < 10s",30.5]],100,v=>v+'%');
+bars('byclock',[["More than 2:00",50.5],["1:00 – 2:00",158.3],["0:30 – 1:00",70.3],["0:10 – 0:30",206.0],["Under 0:10",120.5]],210,v=>Math.round(v));
+bars('byphase',[["Opening (moves 1–12)",5.3],["Middlegame",12.2],["Endgame",6.2]],13,v=>v.toFixed(1));
+
+const figs=[["31–6–27","Wins–draws–losses, last 64 games",""],["21","Won positions (+3) you didn't win","a"],["3.1","Blunders per game","a"],["1096","Blitz rating now; peak 1118 this week",""]];
+document.getElementById('figs').innerHTML=figs.map(([n,l,a])=>`<div class="fig"><div class="n ${a}">${esc(n)}</div><div class="small mut">${esc(l)}</div></div>`).join('');
+
+const M=[{"fen":"6q1/p5k1/1p1p2B1/2pPbpQ1/2P3b1/P5P1/1P3P1K/4r3","color":"black","move_no":35,"san":"Qf8","best":"Bf6","from":"g8","to":"f8","bfrom":"e5","bto":"f6","before":1371,"after":-1105,"clock":9.7,"url":"https://www.chess.com/game/live/190105451554","line":"36. Bxf5+ Kh8 37. Qh4+ Qh6 38. Qxh6+ Kg8 39. Qh7+","why":"You were up a whole rook and more. White's bishop on g6 is the only thing between their queen and your king. Qf8 lets the bishop step away with check (Bxf5+), and the attack wins. Bf6 hits their queen and ends it."},
+{"fen":"3k4/1p3ppp/n4n2/3q4/2p2B2/7P/1PPQBPP1/4R1K1","color":"white","move_no":29,"san":"Qa5+","best":"Qc3","from":"d2","to":"a5","bfrom":"d2","bto":"c3","before":1011,"after":-545,"clock":13.6,"url":"https://www.chess.com/game/live/189805157608","line":"29... Qxa5 30. Rd1+ Ke8 31. Bxc4","why":"A check that looks forcing, but a5 sits on the same rank as Black's queen on d5. It's captured for free. With 13 seconds left, a check felt safe. It wasn't."},
+{"fen":"8/6pp/Q2ppkq1/2p5/P1PpP2n/3P1PbP/3BR1P1/6K1","color":"white","move_no":36,"san":"Qxd6","best":"Qc8","from":"a6","to":"d6","bfrom":"a6","bto":"c8","before":605,"after":-687,"clock":14.6,"url":"https://www.chess.com/game/live/190006947696","line":"36... Bxd6 37. Kf1 Qe8","why":"Grabbing the d6 pawn puts your queen on the diagonal of the bishop on g3. The pawn was defended. One look at “who guards d6?” saves the game."},
+{"fen":"3rr3/1ppq1pbk/p5pp/2N2n2/8/3PPNPP/bP1Q2BK/3R1R2","color":"black","move_no":24,"san":"Qc6","best":"Qd6","from":"d7","to":"c6","bfrom":"d7","bto":"d6","before":635,"after":-467,"clock":24.7,"url":"https://www.chess.com/game/live/189786959640","line":"25. Ng5+ hxg5 26. Bxc6 bxc6","why":"A discovered attack. c6 is on the long diagonal of White's bishop on g2, blocked only by the knight on f3. The knight jumps away with check and the bishop takes your queen."},
+{"fen":"2r2rk1/2q1bpp1/p3p2p/1pPn4/1P1PN3/P2Q3P/3B1PP1/R3R1K1","color":"white","move_no":24,"san":"Qc3","best":"a4","from":"d3","to":"c3","bfrom":"a3","bto":"a4","before":216,"after":-720,"clock":63.3,"url":"https://www.chess.com/game/live/190237859006","line":"24... Nxc3 25. Bxc3","why":"The knight on d5 already covers c3. Your queen moves onto a square that a knight attacks, and you lose the queen for a knight. You had a minute left, so this one is about checking, not time."},
+{"fen":"1r3rk1/5ppp/ppq2b2/8/2PP1B2/P6P/3QbPP1/1R1R2K1","color":"white","move_no":22,"san":"Bxb8","best":"Qxe2","from":"f4","to":"b8","bfrom":"d2","bto":"e2","before":326,"after":-479,"clock":74.7,"url":"https://www.chess.com/game/live/190311811750","line":"22... Bxd1 23. d5 Qxc4","why":"You took a rook, but Black's bishop on e2 was already attacking your rook on d1. Taking the bishop first (Qxe2) keeps you a piece up. Before you capture, ask: what is my opponent threatening right now?"}];
+
+const G={K:'♔',Q:'♕',R:'♖',B:'♗',N:'♘',P:'♙',k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
+const board=m=>{
+  const rows=m.fen.split('/').map(r=>r.replace(/\d/g,d=>'.'.repeat(+d)).split(''));
+  let cells=[];
+  for(let r=0;r<8;r++)for(let f=0;f<8;f++){
+    const rr=m.color==='white'?r:7-r, ff=m.color==='white'?f:7-f;
+    const sq='abcdefgh'[ff]+(8-rr), pc=rows[rr][ff];
+    const cls=((rr+ff)%2?'d':'l')+([m.from,m.to].includes(sq)?' p':[m.bfrom,m.bto].includes(sq)?' b':'');
+    const piece=pc==='.'?'':`<span class="${pc===pc.toUpperCase()?'pw':'pb'}">${G[pc.toLowerCase()]}</span>`;
+    cells.push(`<div class="sq ${cls}" aria-label="${sq}${pc!=='.'?' '+pc:''}">${piece}</div>`);
+  }
+  return `<div class="board" role="img" aria-label="Position before move ${m.move_no}">${cells.join('')}</div>`;
+};
+const pawns=v=>(v>=0?'+':'')+(v/100).toFixed(1);
+document.getElementById('mlist').innerHTML=M.map(m=>`<div>
+  ${board(m)}
+  <div class="mv"><span class="tag p">You: ${m.move_no}${m.color==='black'?'…':'.'} ${esc(m.san)}</span><span class="tag b">Better: ${esc(m.best)}</span></div>
+  <p class="small" style="margin:8px 0 4px"><strong>${pawns(m.before)} → ${pawns(m.after)}</strong> · ${m.clock.toFixed(1)}s on your clock · you were ${m.color}</p>
+  <p class="small" style="margin:0 0 6px">${esc(m.why)}</p>
+  <p class="line" style="margin:0 0 4px">Refutation: ${esc(m.line)}</p>
+  <a class="small" href="${esc(m.url)}">Open the game on chess.com</a>
+</div>`).join('');
+
+const ops=[["Caro-Kann (main lines)","Black",217,53.2],["Caro-Kann Advance","Black",135,44.1],["Caro-Kann Exchange","Black",125,57.2],["Italian Game","White",116,52.6],["vs Caro-Kann Exchange","White",106,50.0],["vs Scandinavian (Mieses-Kotrc)","White",91,50.5],["East Indian","Black",79,56.3],["Giuoco Piano","White",79,49.4],["vs Philidor","White",78,51.3],["King's Indian (normal)","Black",66,58.3],["vs Sicilian Rossolimo","White",63,54.0],["Italian Two Knights","White",58,62.9],["vs Petrov","White",42,42.9],["Sicilian (other)","Black",34,35.3],["Old Sicilian","Black",33,57.6],["Alapin Sicilian","Black",29,44.8],["vs Owen's Defence","White",28,42.9],["French Exchange","White",27,61.1],["Ruy Lopez Morphy","White",25,58.0]];
+document.getElementById('ops').innerHTML=ops.map(([n,c,g,s])=>{const col=s<45?'var(--acc)':s>=57?'var(--ok)':'var(--mut)';return `<tr><td>${esc(n)}</td><td>${c}</td><td class="num">${g}</td><td class="num">${s}%<span class="meter"><i style="width:${s}%;background:${col}"></i></span></td></tr>`}).join('');
+}
+</script>
+</body>
+</html>

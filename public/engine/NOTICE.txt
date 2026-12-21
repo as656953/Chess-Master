@@ -1,0 +1,2 @@
+Stockfish 19 (stockfish npm package 19.0.2), GPL-3.0. License: COPYING.txt in this folder.
+Source: https://github.com/nmrugg/stockfish.js and https://github.com/official-stockfish/Stockfish

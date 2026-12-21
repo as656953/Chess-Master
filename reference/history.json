@@ -1,0 +1,762 @@
+{
+ "total": 3202,
+ "first": "2022-12-10",
+ "last": "2026-12-21",
+ "by_tc": {
+  "rapid": {
+   "n": 590,
+   "W": 302,
+   "D": 28,
+   "L": 260,
+   "score": 53.6
+  },
+  "bullet": {
+   "n": 32,
+   "W": 15,
+   "D": 1,
+   "L": 16,
+   "score": 48.4
+  },
+  "blitz": {
+   "n": 2579,
+   "W": 1273,
+   "D": 67,
+   "L": 1239,
+   "score": 50.7
+  },
+  "daily": {
+   "n": 1,
+   "W": 0,
+   "D": 0,
+   "L": 1,
+   "score": 0.0
+  }
+ },
+ "by_control": {
+  "180+2": 2532,
+  "600": 407,
+  "900+10": 158,
+  "60": 30,
+  "180": 30,
+  "600+5": 24,
+  "300": 9,
+  "300+5": 8
+ },
+ "by_color": {
+  "white": {
+   "n": 1605,
+   "W": 808,
+   "D": 52,
+   "L": 745,
+   "score": 52.0
+  },
+  "black": {
+   "n": 1597,
+   "W": 782,
+   "D": 44,
+   "L": 771,
+   "score": 50.3
+  }
+ },
+ "loss_how": [
+  [
+   "resigned",
+   713
+  ],
+  [
+   "timeout",
+   518
+  ],
+  [
+   "checkmated",
+   236
+  ],
+  [
+   "abandoned",
+   49
+  ]
+ ],
+ "win_how": [
+  [
+   "resigned",
+   739
+  ],
+  [
+   "checkmated",
+   442
+  ],
+  [
+   "timeout",
+   295
+  ],
+  [
+   "abandoned",
+   114
+  ]
+ ],
+ "openings": [
+  {
+   "color": "black",
+   "name": "Caro Kann Defense",
+   "n": 217,
+   "W": 114,
+   "D": 3,
+   "L": 100,
+   "score": 53.2
+  },
+  {
+   "color": "black",
+   "name": "Caro Kann Defense Advance",
+   "n": 135,
+   "W": 56,
+   "D": 7,
+   "L": 72,
+   "score": 44.1
+  },
+  {
+   "color": "black",
+   "name": "Caro Kann Defense Exchange",
+   "n": 125,
+   "W": 69,
+   "D": 5,
+   "L": 51,
+   "score": 57.2
+  },
+  {
+   "color": "white",
+   "name": "Italian Game",
+   "n": 116,
+   "W": 57,
+   "D": 8,
+   "L": 51,
+   "score": 52.6
+  },
+  {
+   "color": "white",
+   "name": "Caro Kann Defense Exchange",
+   "n": 106,
+   "W": 51,
+   "D": 4,
+   "L": 51,
+   "score": 50.0
+  },
+  {
+   "color": "white",
+   "name": "Scandinavian Defense Mieses Kotrc",
+   "n": 91,
+   "W": 45,
+   "D": 2,
+   "L": 44,
+   "score": 50.5
+  },
+  {
+   "color": "black",
+   "name": "Indian Game East Indian",
+   "n": 79,
+   "W": 44,
+   "D": 1,
+   "L": 34,
+   "score": 56.3
+  },
+  {
+   "color": "white",
+   "name": "Giuoco Piano Game",
+   "n": 79,
+   "W": 39,
+   "D": 0,
+   "L": 40,
+   "score": 49.4
+  },
+  {
+   "color": "white",
+   "name": "Philidor Defense",
+   "n": 78,
+   "W": 39,
+   "D": 2,
+   "L": 37,
+   "score": 51.3
+  },
+  {
+   "color": "black",
+   "name": "Indian Game",
+   "n": 77,
+   "W": 37,
+   "D": 4,
+   "L": 36,
+   "score": 50.6
+  },
+  {
+   "color": "white",
+   "name": "Giuoco Piano Game Giuoco",
+   "n": 75,
+   "W": 39,
+   "D": 2,
+   "L": 34,
+   "score": 53.3
+  },
+  {
+   "color": "black",
+   "name": "Kings Indian Defense Normal",
+   "n": 66,
+   "W": 38,
+   "D": 1,
+   "L": 27,
+   "score": 58.3
+  },
+  {
+   "color": "white",
+   "name": "Sicilian Defense Nyezhmetdinov Rossolimo",
+   "n": 63,
+   "W": 34,
+   "D": 0,
+   "L": 29,
+   "score": 54.0
+  },
+  {
+   "color": "white",
+   "name": "Italian Game Two Knights",
+   "n": 58,
+   "W": 36,
+   "D": 1,
+   "L": 21,
+   "score": 62.9
+  },
+  {
+   "color": "white",
+   "name": "Petrovs Defense Classical Variation",
+   "n": 42,
+   "W": 17,
+   "D": 2,
+   "L": 23,
+   "score": 42.9
+  },
+  {
+   "color": "white",
+   "name": "Kings Pawn Opening Kings",
+   "n": 42,
+   "W": 22,
+   "D": 4,
+   "L": 16,
+   "score": 57.1
+  },
+  {
+   "color": "black",
+   "name": "Sicilian Defense",
+   "n": 34,
+   "W": 10,
+   "D": 4,
+   "L": 20,
+   "score": 35.3
+  },
+  {
+   "color": "black",
+   "name": "Sicilian Defense Old Sicilian",
+   "n": 33,
+   "W": 19,
+   "D": 0,
+   "L": 14,
+   "score": 57.6
+  },
+  {
+   "color": "black",
+   "name": "Alapin Sicilian Defense",
+   "n": 29,
+   "W": 13,
+   "D": 0,
+   "L": 16,
+   "score": 44.8
+  },
+  {
+   "color": "white",
+   "name": "Owens Defense",
+   "n": 28,
+   "W": 12,
+   "D": 0,
+   "L": 16,
+   "score": 42.9
+  },
+  {
+   "color": "white",
+   "name": "French Defense Exchange Variation",
+   "n": 27,
+   "W": 16,
+   "D": 1,
+   "L": 10,
+   "score": 61.1
+  },
+  {
+   "color": "white",
+   "name": "Ruy Lopez Opening Morphy",
+   "n": 25,
+   "W": 14,
+   "D": 1,
+   "L": 10,
+   "score": 58.0
+  },
+  {
+   "color": "black",
+   "name": "Sicilian Defense Bowdler Attack",
+   "n": 24,
+   "W": 15,
+   "D": 0,
+   "L": 9,
+   "score": 62.5
+  },
+  {
+   "color": "white",
+   "name": "Modern Defense with",
+   "n": 24,
+   "W": 13,
+   "D": 1,
+   "L": 10,
+   "score": 56.2
+  }
+ ],
+ "monthly": [
+  {
+   "month": "2022-12",
+   "games": 44,
+   "rapid": 1161,
+   "bullet": 706,
+   "rapid_score": 51.7,
+   "bullet_score": 40.0
+  },
+  {
+   "month": "2023-01",
+   "games": 18,
+   "rapid": 1158,
+   "blitz": 1000,
+   "rapid_score": 46.9,
+   "blitz_score": 100.0
+  },
+  {
+   "month": "2023-02",
+   "games": 6,
+   "rapid": 1174,
+   "blitz": 914,
+   "rapid_score": 75.0,
+   "blitz_score": 0.0
+  },
+  {
+   "month": "2023-03",
+   "games": 11,
+   "blitz": 856,
+   "rapid": 1173,
+   "blitz_score": 38.9,
+   "rapid_score": 50.0
+  },
+  {
+   "month": "2023-04",
+   "games": 3,
+   "rapid": 1189,
+   "rapid_score": 66.7
+  },
+  {
+   "month": "2023-05",
+   "games": 93,
+   "rapid": 1128,
+   "rapid_score": 47.8
+  },
+  {
+   "month": "2023-06",
+   "games": 200,
+   "rapid": 1148,
+   "blitz": 943,
+   "rapid_score": 63.6,
+   "blitz_score": 52.4
+  },
+  {
+   "month": "2023-07",
+   "games": 143,
+   "blitz": 908,
+   "rapid": 1169,
+   "blitz_score": 48.5,
+   "rapid_score": 61.5
+  },
+  {
+   "month": "2023-08",
+   "games": 131,
+   "blitz": 895,
+   "rapid": 1248,
+   "blitz_score": 51.4,
+   "rapid_score": 71.4
+  },
+  {
+   "month": "2023-09",
+   "games": 251,
+   "blitz": 965,
+   "rapid": 1233,
+   "blitz_score": 52.1,
+   "rapid_score": 50.0
+  },
+  {
+   "month": "2023-10",
+   "games": 263,
+   "blitz": 982,
+   "rapid": 1301,
+   "blitz_score": 50.7,
+   "rapid_score": 60.6
+  },
+  {
+   "month": "2023-11",
+   "games": 136,
+   "blitz": 872,
+   "rapid": 1276,
+   "blitz_score": 45.8,
+   "rapid_score": 46.6
+  },
+  {
+   "month": "2023-12",
+   "games": 174,
+   "blitz": 902,
+   "rapid": 1327,
+   "daily": 800,
+   "blitz_score": 50.0,
+   "rapid_score": 70.5,
+   "daily_score": 0.0
+  },
+  {
+   "month": "2024-01",
+   "games": 79,
+   "blitz": 889,
+   "blitz_score": 48.7
+  },
+  {
+   "month": "2024-02",
+   "games": 8,
+   "rapid": 1294,
+   "rapid_score": 31.2
+  },
+  {
+   "month": "2024-03",
+   "games": 17,
+   "rapid": 1262,
+   "rapid_score": 38.2
+  },
+  {
+   "month": "2024-04",
+   "games": 9,
+   "rapid": 1259,
+   "blitz": 881,
+   "rapid_score": 50.0,
+   "blitz_score": 40.0
+  },
+  {
+   "month": "2024-05",
+   "games": 64,
+   "blitz": 880,
+   "rapid": 1304,
+   "blitz_score": 50.0,
+   "rapid_score": 67.9
+  },
+  {
+   "month": "2024-06",
+   "games": 176,
+   "rapid": 1363,
+   "blitz": 1059,
+   "rapid_score": 72.7,
+   "blitz_score": 57.0
+  },
+  {
+   "month": "2024-07",
+   "games": 42,
+   "blitz": 1066,
+   "rapid": 1316,
+   "blitz_score": 51.6,
+   "rapid_score": 27.3
+  },
+  {
+   "month": "2024-08",
+   "games": 71,
+   "blitz": 1023,
+   "rapid": 1316,
+   "blitz_score": 45.7,
+   "rapid_score": 100.0
+  },
+  {
+   "month": "2024-09",
+   "games": 102,
+   "blitz": 1020,
+   "rapid": 1312,
+   "blitz_score": 50.0,
+   "rapid_score": 50.0
+  },
+  {
+   "month": "2024-10",
+   "games": 53,
+   "blitz": 942,
+   "rapid": 1304,
+   "blitz_score": 40.0,
+   "rapid_score": 33.3
+  },
+  {
+   "month": "2024-11",
+   "games": 13,
+   "blitz": 895,
+   "rapid": 1305,
+   "blitz_score": 12.5,
+   "rapid_score": 60.0
+  },
+  {
+   "month": "2024-12",
+   "games": 71,
+   "rapid": 1310,
+   "blitz": 870,
+   "rapid_score": 55.0,
+   "blitz_score": 36.4
+  },
+  {
+   "month": "2025-01",
+   "games": 107,
+   "rapid": 1325,
+   "blitz": 856,
+   "rapid_score": 53.7,
+   "blitz_score": 48.1
+  },
+  {
+   "month": "2025-02",
+   "games": 8,
+   "blitz": 826,
+   "blitz_score": 25.0
+  },
+  {
+   "month": "2025-03",
+   "games": 55,
+   "blitz": 906,
+   "rapid": 1327,
+   "blitz_score": 58.7,
+   "rapid_score": 66.7
+  },
+  {
+   "month": "2025-04",
+   "games": 15,
+   "blitz": 846,
+   "rapid": 1326,
+   "blitz_score": 21.4,
+   "rapid_score": 50.0
+  },
+  {
+   "month": "2025-05",
+   "games": 14,
+   "blitz": 804,
+   "rapid": 1329,
+   "blitz_score": 22.2,
+   "rapid_score": 60.0
+  },
+  {
+   "month": "2025-06",
+   "games": 35,
+   "blitz": 807,
+   "rapid": 1317,
+   "blitz_score": 50.0,
+   "rapid_score": 42.9
+  },
+  {
+   "month": "2025-07",
+   "games": 3,
+   "rapid": 1301,
+   "rapid_score": 33.3
+  },
+  {
+   "month": "2025-08",
+   "games": 7,
+   "rapid": 1289,
+   "blitz": 813,
+   "rapid_score": 0.0,
+   "blitz_score": 50.0
+  },
+  {
+   "month": "2025-09",
+   "games": 7,
+   "blitz": 788,
+   "blitz_score": 28.6
+  },
+  {
+   "month": "2025-10",
+   "games": 4,
+   "blitz": 802,
+   "rapid": 1270,
+   "blitz_score": 66.7,
+   "rapid_score": 0.0
+  },
+  {
+   "month": "2025-11",
+   "games": 32,
+   "blitz": 702,
+   "rapid": 1262,
+   "blitz_score": 31.7,
+   "rapid_score": 50.0
+  },
+  {
+   "month": "2025-12",
+   "games": 26,
+   "rapid": 1240,
+   "blitz": 718,
+   "rapid_score": 0.0,
+   "blitz_score": 56.0
+  },
+  {
+   "month": "2026-01",
+   "games": 105,
+   "blitz": 840,
+   "rapid": 1220,
+   "blitz_score": 57.8,
+   "rapid_score": 50.0
+  },
+  {
+   "month": "2026-02",
+   "games": 155,
+   "blitz": 1046,
+   "bullet": 737,
+   "blitz_score": 59.2,
+   "bullet_score": 60.7
+  },
+  {
+   "month": "2026-03",
+   "games": 31,
+   "blitz": 1023,
+   "bullet": 696,
+   "blitz_score": 46.6,
+   "bullet_score": 0.0
+  },
+  {
+   "month": "2026-06",
+   "games": 4,
+   "blitz": 1018,
+   "blitz_score": 50.0
+  },
+  {
+   "month": "2026-07",
+   "games": 37,
+   "blitz": 989,
+   "rapid": 1211,
+   "bullet": 702,
+   "blitz_score": 41.3,
+   "rapid_score": 57.7,
+   "bullet_score": 100.0
+  },
+  {
+   "month": "2026-08",
+   "games": 2,
+   "rapid": 1172,
+   "rapid_score": 0.0
+  },
+  {
+   "month": "2026-09",
+   "games": 15,
+   "rapid": 1262,
+   "blitz": 1040,
+   "rapid_score": 85.7,
+   "blitz_score": 75.0
+  },
+  {
+   "month": "2026-10",
+   "games": 38,
+   "blitz": 965,
+   "rapid": 1262,
+   "blitz_score": 38.2,
+   "rapid_score": 50.0
+  },
+  {
+   "month": "2026-11",
+   "games": 167,
+   "blitz": 927,
+   "blitz_score": 49.1
+  },
+  {
+   "month": "2026-12",
+   "games": 157,
+   "blitz": 1096,
+   "blitz_score": 56.4
+  }
+ ],
+ "time_trouble": {
+  "blitz": {
+   "games": 2577,
+   "hit_under_10s": 866,
+   "score_when_low": 30.5,
+   "score_when_not": 60.8
+  },
+  "rapid": {
+   "games": 590,
+   "hit_under_10s": 37,
+   "score_when_low": 6.8,
+   "score_when_not": 56.7
+  },
+  "bullet": {
+   "games": 32,
+   "hit_under_10s": 26,
+   "score_when_low": 44.2,
+   "score_when_not": 66.7
+  }
+ },
+ "rating_gap": {
+  "vs_higher": {
+   "n": 306,
+   "W": 54,
+   "D": 5,
+   "L": 247,
+   "score": 18.5
+  },
+  "vs_similar": {
+   "n": 2480,
+   "W": 1215,
+   "D": 80,
+   "L": 1185,
+   "score": 50.6
+  },
+  "vs_lower": {
+   "n": 416,
+   "W": 321,
+   "D": 11,
+   "L": 84,
+   "score": 78.5
+  }
+ },
+ "length": {
+  "<=25 moves": {
+   "n": 1208,
+   "W": 658,
+   "D": 13,
+   "L": 537,
+   "score": 55.0
+  },
+  "26-40": {
+   "n": 1198,
+   "W": 563,
+   "D": 11,
+   "L": 624,
+   "score": 47.5
+  },
+  "41-60": {
+   "n": 583,
+   "W": 271,
+   "D": 37,
+   "L": 275,
+   "score": 49.7
+  },
+  ">60": {
+   "n": 213,
+   "W": 98,
+   "D": 35,
+   "L": 80,
+   "score": 54.2
+  }
+ },
+ "tilt": {
+  "after_loss": {
+   "n": 535,
+   "W": 259,
+   "D": 10,
+   "L": 266,
+   "score": 49.3
+  },
+  "after_win": {
+   "n": 894,
+   "W": 449,
+   "D": 31,
+   "L": 414,
+   "score": 52.0
+  }
+ }
+}

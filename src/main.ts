@@ -1,0 +1,233 @@
+import './styles.css';
+import type { Game, Source } from './types';
+import { deepReview, history, loadGames, pickForReview, LICHESS_MAX, type Review } from './pipeline';
+import { renderReport, reviewProgressHtml, header } from './report/render';
+import { renderTrain, ensureDeck } from './train/view';
+import { leaveTrain } from './train/drills';
+import { boardHtml } from './report/board';
+import { createBrowserEngine } from './engine/browser';
+import type { UciEngine } from './engine/uci';
+import { UserNotFoundError, SiteError, checkUsername } from './ingest/common';
+import { esc } from './report/format';
+
+const app = document.getElementById('app') as HTMLElement;
+let engine: UciEngine | null = null;
+let runId = 0;
+/** the player whose report is on screen, for tab switches */
+let current: { site: Source; name: string; games: Game[]; review: Review | null } | null = null;
+
+const getEngine = () => (engine ??= createBrowserEngine());
+
+window.addEventListener('hashchange', () => {
+  if (current) show(current.site, current.name, current.games, current.review);
+});
+
+const DEMO_FEN = 'r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P4/2PBPN2/PP1N1PPP/R1BQ1RK1 w - - 0 8';
+
+function landing(error = '') {
+  leaveTrain();
+  current = null;
+  stopEngine();
+  if (location.hash) history_replace('');
+  const last = readPrefs();
+  app.innerHTML = `
+  <main class="band landing"><div class="wrap hero">
+    <div>
+      <h1>Find the habits that cost you games.</h1>
+      <p class="lead">Type your username. We read your whole game history, check your recent games with Stockfish right here in your browser, and show you the three things worth fixing, with your own positions.</p>
+      <form id="go" class="go" novalidate>
+        <fieldset class="site"><legend class="sr">Site</legend>
+          <label><input type="radio" name="site" value="chesscom" ${last.site !== 'lichess' ? 'checked' : ''}><span>chess.com</span></label>
+          <label><input type="radio" name="site" value="lichess" ${last.site === 'lichess' ? 'checked' : ''}><span>Lichess</span></label>
+        </fieldset>
+        <label for="username" class="sr">Username</label>
+        <div class="row"><input id="username" name="username" autocomplete="username" spellcheck="false" autocapitalize="off" required placeholder="Your username" value="${esc(last.name)}"><button type="submit">Analyze my games</button></div>
+        <p class="err" role="alert">${esc(error)}</p>
+      </form>
+      <p class="small mut">Free. No sign-up. Your games are public on chess.com and Lichess; nothing is stored anywhere but this browser.</p>
+    </div>
+    <div class="demo">${boardHtml(DEMO_FEN, 'white', { played: ['d2', 'f1'], best: ['e3', 'e4'] }, 'Example position')}</div>
+  </div></main>`;
+  const form = document.getElementById('go') as HTMLFormElement;
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const fd = new FormData(form);
+    const site: Source = fd.get('site') === 'lichess' ? 'lichess' : 'chesscom';
+    const name = String(fd.get('username') ?? '').trim();
+    try {
+      checkUsername(name);
+    } catch (err) {
+      (form.querySelector('.err') as HTMLElement).textContent = (err as Error).message;
+      return;
+    }
+    writePrefs({ site, name });
+    void start(site, name, false);
+  });
+  (document.getElementById('username') as HTMLInputElement).focus();
+}
+
+function loading(name: string, site: Source) {
+  app.innerHTML = `<main class="band"><div class="wrap narrow">
+    <h2>Reading ${esc(name)}'s games from ${site === 'lichess' ? 'Lichess' : 'chess.com'}…</h2>
+    <div class="progress" role="status" aria-live="polite"><div class="track"><i id="fetch-bar" style="width:3%"></i></div>
+    <p class="small mut" id="fetch-text">Looking up player</p></div>
+    <button type="button" class="ghost" id="cancel">Cancel</button>
+  </div></main>`;
+  document.getElementById('cancel')?.addEventListener('click', () => landing());
+}
+
+async function start(site: Source, name: string, refresh: boolean) {
+  const id = ++runId;
+  loading(name, site);
+  let games: Game[];
+  try {
+    games = await loadGames(site, name, {
+      refresh,
+      onProgress: (p) => {
+        if (id !== runId) return;
+        const bar = document.getElementById('fetch-bar');
+        const text = document.getElementById('fetch-text');
+        if (bar) bar.style.width = `${p.done === null ? Math.min(97, 3 + (p.games / LICHESS_MAX) * 94) : Math.max(3, p.done * 100)}%`;
+        if (text) text.textContent = `${p.label} · ${p.games.toLocaleString('en-US')} games`;
+      },
+    });
+  } catch (e) {
+    if (id !== runId) return;
+    console.error('Fetching games failed', e);
+    const msg = e instanceof UserNotFoundError || e instanceof SiteError ? e.message
+      : 'Couldn’t reach the site. Check your connection and try again.';
+    landing(msg);
+    return;
+  }
+  if (id !== runId) return;
+  if (!games.length) {
+    landing(`No finished standard games found for ${name}.`);
+    return;
+  }
+  const h = history(games);
+  show(site, name, games, null);
+  const pick = pickForReview(games, h);
+  if (!pick.length) {
+    const slot = document.getElementById('review-slot');
+    if (slot) slot.innerHTML = '<div class="wrap"><p class="mut">Not enough recent games with moves to run a deep review.</p></div>';
+    return;
+  }
+  try {
+    const review = await deepReview(site, name, pick, getEngine(), (p) => {
+      if (id !== runId) return;
+      const el = document.getElementById('review-progress');
+      if (!el) return;
+      const { pct, text } = reviewProgressHtml(p);
+      (el.querySelector('i') as HTMLElement).style.width = `${pct}%`;
+      (el.querySelector('p') as HTMLElement).textContent = text;
+    }, () => id !== runId);
+    if (review && id === runId) {
+      show(site, name, games, review);
+      // get the Train deck ready in the background so the tab opens instantly
+      const r = h.monthly.map((m) => m.ratings[h.mainTimeClass]).filter(Boolean).at(-1) ?? 1200;
+      ensureDeck(site, name, review, getEngine, r).catch((e) => console.warn('Background deck build failed', e));
+    }
+  } catch (e) {
+    console.error('Deep review failed', e);
+    const slot = document.getElementById('review-slot');
+    if (slot && id === runId) slot.innerHTML = '<div class="wrap"><p class="err">The engine couldn’t finish in this browser. The history report above is still complete.</p></div>';
+  }
+}
+
+function show(site: Source, name: string, games: Game[], review: Review | null) {
+  const sameView = current?.site === site && current?.name === name && location.hash === '#train';
+  current = { site, name, games, review };
+  const h = history(games);
+  const id = runId;
+  if (location.hash === '#train') {
+    // don't interrupt a drill in progress when the review finishes in the background
+    if (sameView && document.querySelector('.drill')) return;
+    leaveTrain();
+    app.innerHTML = `<main>${header({ site, name, h }, 'train')}<div id="train-root"></div></main>`;
+    bindHeader(site, name);
+    void renderTrain({
+      site, name, h, games,
+      get review() { return current?.name === name ? current.review : review; },
+      engine: getEngine, root: document.getElementById('train-root') as HTMLElement,
+      isCurrent: () => id === runId && location.hash === '#train' && current?.name === name,
+    });
+    return;
+  }
+  leaveTrain(); // leaving Train mid-drill: destroy its board / sparring engine
+  const scrollY = window.scrollY;
+  app.innerHTML = `<main>${renderReport({ site, name, h, review })}</main>`;
+  if (review) window.scrollTo({ top: scrollY });
+  bindHeader(site, name);
+  bindSignup();
+}
+
+function bindHeader(site: Source, name: string) {
+  document.getElementById('refresh')?.addEventListener('click', () => void start(site, name, true));
+  document.getElementById('restart')?.addEventListener('click', () => { history_replace(''); landing(); });
+}
+
+function history_replace(hash: string) {
+  window.history.replaceState(null, '', hash ? `#${hash}` : location.pathname);
+}
+
+function bindSignup() {
+  const form = document.getElementById('signup') as HTMLFormElement | null;
+  form?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = document.getElementById('email') as HTMLInputElement;
+    const msg = document.getElementById('signup-msg') as HTMLElement;
+    const email = input.value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      msg.textContent = 'That email doesn’t look right.';
+      return;
+    }
+    saveSignup(email);
+    msg.textContent = 'Saved on this device. (Preview build: sign-ups are not sent anywhere yet.)';
+    form.reset();
+  });
+}
+
+function stopEngine() {
+  runId++;
+  engine?.terminate();
+  engine = null;
+}
+
+interface Prefs { site: Source; name: string }
+
+function readPrefs(): Prefs {
+  try {
+    const p = JSON.parse(localStorage.getItem('cc:last') ?? '{}');
+    return { site: p.site === 'lichess' ? 'lichess' : 'chesscom', name: typeof p.name === 'string' ? p.name : '' };
+  } catch {
+    return { site: 'chesscom', name: '' };
+  }
+}
+
+function writePrefs(p: Prefs) {
+  try { localStorage.setItem('cc:last', JSON.stringify(p)); } catch { /* private mode: nothing to remember */ }
+}
+
+/** Integration point for the real sign-up endpoint (chosen at deploy time). */
+function saveSignup(email: string) {
+  try {
+    const list: string[] = JSON.parse(localStorage.getItem('cc:signups') ?? '[]');
+    if (!list.includes(email)) list.push(email);
+    localStorage.setItem('cc:signups', JSON.stringify(list));
+  } catch (e) {
+    console.warn('Could not save sign-up locally', e);
+  }
+}
+
+// A refresh on #report / #train reopens the last player from the browser cache instead of the start screen.
+const resume = readPrefs();
+if ((location.hash === '#report' || location.hash === '#train') && resume.name) {
+  try {
+    checkUsername(resume.name);
+    void start(resume.site, resume.name, false);
+  } catch {
+    landing();
+  }
+} else {
+  landing();
+}

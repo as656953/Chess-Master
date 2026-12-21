@@ -1,0 +1,565 @@
+{
+ "games": 64,
+ "user_moves": 2363,
+ "acpl": 97.6,
+ "labels": {
+  "inaccuracy": 183,
+  "mistake": 80,
+  "blunder": 198
+ },
+ "per_game": {
+  "inaccuracy": 2.86,
+  "mistake": 1.25,
+  "blunder": 3.09
+ },
+ "by_phase": {
+  "opening": {
+   "moves": 757,
+   "acpl": 39.3,
+   "blunders": 40,
+   "blunder_rate_per_100": 5.28
+  },
+  "middlegame": {
+   "moves": 988,
+   "acpl": 136.2,
+   "blunders": 120,
+   "blunder_rate_per_100": 12.15
+  },
+  "endgame": {
+   "moves": 618,
+   "acpl": 121.2,
+   "blunders": 38,
+   "blunder_rate_per_100": 6.15
+  }
+ },
+ "by_clock": {
+  ">2m": {
+   "moves": 1117,
+   "acpl": 50.5,
+   "blunder_rate_per_100": 6.98
+  },
+  "1-2m": {
+   "moves": 447,
+   "acpl": 158.3,
+   "blunder_rate_per_100": 10.74
+  },
+  "30-60s": {
+   "moves": 179,
+   "acpl": 70.3,
+   "blunder_rate_per_100": 7.82
+  },
+  "10-30s": {
+   "moves": 368,
+   "acpl": 206.0,
+   "blunder_rate_per_100": 11.41
+  },
+  "<10s": {
+   "moves": 252,
+   "acpl": 120.5,
+   "blunder_rate_per_100": 6.35
+  }
+ },
+ "avg_clock_after_move15": 136.2,
+ "blunders_allowing_capture": {
+  "pawn": 38,
+  "knight": 24,
+  "bishop": 15,
+  "rook": 10,
+  "queen": 5
+ },
+ "blunders_total": 198,
+ "opp_blunders": 194,
+ "missed_punish": 77,
+ "games_with_+3_not_won": 21,
+ "thrown_how": {
+  "agreed": 2,
+  "checkmated": 4,
+  "repetition": 3,
+  "resigned": 6,
+  "timeout": 5,
+  "insufficient": 1
+ },
+ "games_lost": 27,
+ "worst": [
+  {
+   "url": "https://www.chess.com/game/live/190105451554",
+   "color": "black",
+   "result": "win",
+   "opp_rating": 1056,
+   "opening": "Kings-Indian-Defense-Normal-Variation-4.e4-d6-5.Nf3-O-O-6.h3",
+   "move_no": 35,
+   "fen": "6q1/p5k1/1p1p2B1/2pPbpQ1/2P3b1/P5P1/1P3P1K/4r3 b - - 5 35",
+   "san": "Qf8",
+   "best": "Bf6",
+   "pv": [
+    "Bf6",
+    "Bxf5+",
+    "Bxg5",
+    "Bxg4",
+    "Qh7+",
+    "Bh3"
+   ],
+   "cp_before": 1371,
+   "cp_after": -1105,
+   "clock": 9.7,
+   "phase": "middlegame",
+   "best_reply_captures": "pawn"
+  },
+  {
+   "url": "https://www.chess.com/game/live/189805157608",
+   "color": "white",
+   "result": "win",
+   "opp_rating": 1027,
+   "opening": "French-Defense-Knight-Variation-Two-Knights-Variation-3...Nf",
+   "move_no": 29,
+   "fen": "3k4/1p3ppp/n4n2/3q4/2p2B2/7P/1PPQBPP1/4R1K1 w - - 0 29",
+   "san": "Qa5+",
+   "best": "Qc3",
+   "pv": [
+    "Qc3",
+    "Nc7",
+    "Bf3",
+    "Qc5",
+    "Bg3",
+    "Ne6"
+   ],
+   "cp_before": 1011,
+   "cp_after": -545,
+   "clock": 13.6,
+   "phase": "middlegame",
+   "best_reply_captures": "queen"
+  },
+  {
+   "url": "https://www.chess.com/game/live/190006947696",
+   "color": "white",
+   "result": "resigned",
+   "opp_rating": 1108,
+   "opening": "Giuoco-Piano-Game-Giuoco-Pianissimo-Variation-4...d6",
+   "move_no": 36,
+   "fen": "8/6pp/Q2ppkq1/2p5/P1PpP2n/3P1PbP/3BR1P1/6K1 w - - 3 36",
+   "san": "Qxd6",
+   "best": "Qc8",
+   "pv": [
+    "Qc8",
+    "Ke7",
+    "Qc7+",
+    "Ke8",
+    "Kh1",
+    "Qh5"
+   ],
+   "cp_before": 605,
+   "cp_after": -687,
+   "clock": 14.6,
+   "phase": "middlegame",
+   "best_reply_captures": "queen"
+  },
+  {
+   "url": "https://www.chess.com/game/live/189786959640",
+   "color": "black",
+   "result": "agreed",
+   "opp_rating": 1070,
+   "opening": "English-Opening-Anglo-Indian-Kings-Indian-Defense-3.g3-Bg7-4",
+   "move_no": 24,
+   "fen": "3rr3/1ppq1pbk/p5pp/2N2n2/8/3PPNPP/bP1Q2BK/3R1R2 b - - 1 24",
+   "san": "Qc6",
+   "best": "Qd6",
+   "pv": [
+    "Qd6",
+    "Ng5+",
+    "hxg5",
+    "Rxf5",
+    "gxf5",
+    "Nxb7"
+   ],
+   "cp_before": 635,
+   "cp_after": -467,
+   "clock": 24.7,
+   "phase": "middlegame",
+   "best_reply_captures": null
+  },
+  {
+   "url": "https://www.chess.com/game/live/190015780542",
+   "color": "black",
+   "result": "win",
+   "opp_rating": 1004,
+   "opening": "Indian-Game-East-Indian-London-System-3...Bg7-4.Nc3",
+   "move_no": 14,
+   "fen": "r2qr1k1/ppp2p1p/3pb1p1/2nN3n/2N1P3/5PB1/PbP1B1PP/1R1QK2R b K - 1 14",
+   "san": "Bc3+",
+   "best": "Nxg3",
+   "pv": [
+    "Nxg3",
+    "hxg3",
+    "Bg7",
+    "Nf4",
+    "Qg5",
+    "Kf2"
+   ],
+   "cp_before": 529,
+   "cp_after": -482,
+   "clock": 124.9,
+   "phase": "middlegame",
+   "best_reply_captures": "bishop"
+  },
+  {
+   "url": "https://www.chess.com/game/live/189805706032",
+   "color": "black",
+   "result": "checkmated",
+   "opp_rating": 1053,
+   "opening": "Italian-Game-Two-Knights-Modern-Bishops-Opening-4...h6",
+   "move_no": 24,
+   "fen": "4r1k1/5pp1/3R3p/1p1PqP2/3pP1Q1/P2P2RP/1r4PK/8 b - - 0 24",
+   "san": "Kh8",
+   "best": "h5",
+   "pv": [
+    "h5",
+    "Qxh5",
+    "Qxd6",
+    "Qg5",
+    "g6",
+    "Qg4"
+   ],
+   "cp_before": 313,
+   "cp_after": -572,
+   "clock": 109.2,
+   "phase": "middlegame",
+   "best_reply_captures": null
+  },
+  {
+   "url": "https://www.chess.com/game/live/190237859006",
+   "color": "white",
+   "result": "resigned",
+   "opp_rating": 1104,
+   "opening": "Caro-Kann-Defense-Exchange-Variation-3...cxd5-4.Nf3",
+   "move_no": 24,
+   "fen": "2r2rk1/2q1bpp1/p3p2p/1pPn4/1P1PN3/P2Q3P/3B1PP1/R3R1K1 w - - 2 24",
+   "san": "Qc3",
+   "best": "a4",
+   "pv": [
+    "a4",
+    "Qc6",
+    "Qg3",
+    "Kh7",
+    "axb5",
+    "axb5"
+   ],
+   "cp_before": 216,
+   "cp_after": -720,
+   "clock": 63.3,
+   "phase": "middlegame",
+   "best_reply_captures": "queen"
+  },
+  {
+   "url": "https://www.chess.com/game/live/190311811750",
+   "color": "white",
+   "result": "checkmated",
+   "opp_rating": 1149,
+   "opening": "Alekhines-Defense-Scandinavian-Variation-3.exd5-Nxd5-4.Nf3",
+   "move_no": 22,
+   "fen": "1r3rk1/5ppp/ppq2b2/8/2PP1B2/P6P/3QbPP1/1R1R2K1 w - - 0 22",
+   "san": "Bxb8",
+   "best": "Qxe2",
+   "pv": [
+    "Qxe2",
+    "Rbc8",
+    "Be3",
+    "Qxc4",
+    "Qxc4",
+    "Rxc4"
+   ],
+   "cp_before": 326,
+   "cp_after": -479,
+   "clock": 74.7,
+   "phase": "middlegame",
+   "best_reply_captures": "rook"
+  },
+  {
+   "url": "https://www.chess.com/game/live/189802891036",
+   "color": "black",
+   "result": "timeout",
+   "opp_rating": 1089,
+   "opening": "Italian-Game-Two-Knights-Modern-Bishops-Opening-4...h6-5.c3-",
+   "move_no": 17,
+   "fen": "r1q1r1k1/1ppbbpp1/p4n1p/P3p3/2B1P3/2PP4/1P1N2PN/R2Q1RK1 b - - 1 17",
+   "san": "Ng4",
+   "best": "Be6",
+   "pv": [
+    "Be6",
+    "Kh1",
+    "b5",
+    "axb6",
+    "cxb6",
+    "Rf3"
+   ],
+   "cp_before": 231,
+   "cp_after": -606,
+   "clock": 72.1,
+   "phase": "middlegame",
+   "best_reply_captures": "pawn"
+  },
+  {
+   "url": "https://www.chess.com/game/live/190028174882",
+   "color": "black",
+   "result": "win",
+   "opp_rating": 1047,
+   "opening": "Bishops-Opening-2...Nc6",
+   "move_no": 25,
+   "fen": "1k1r4/pp4p1/4Q2p/3r4/1q4n1/P7/1P3PPP/2R2RK1 b - - 0 25",
+   "san": "Qf8",
+   "best": "Qf4",
+   "pv": [
+    "Qf4",
+    "g3",
+    "Qd4",
+    "b4",
+    "a6",
+    "Rcd1"
+   ],
+   "cp_before": 573,
+   "cp_after": -156,
+   "clock": 11.0,
+   "phase": "middlegame",
+   "best_reply_captures": "knight"
+  },
+  {
+   "url": "https://www.chess.com/game/live/190104874968",
+   "color": "white",
+   "result": "timeout",
+   "opp_rating": 1058,
+   "opening": "Italian-Game",
+   "move_no": 28,
+   "fen": "r5r1/bpp2k2/p2pp1q1/4pp2/1P2PnNp/P1P2P1P/R2Q2P1/2B1RK2 w - - 0 28",
+   "san": "Ne3",
+   "best": "exf5",
+   "pv": [
+    "exf5",
+    "Qg7",
+    "fxe6+",
+    "Ke7",
+    "c4",
+    "Bd4"
+   ],
+   "cp_before": 128,
+   "cp_after": -633,
+   "clock": 25.5,
+   "phase": "middlegame",
+   "best_reply_captures": "pawn"
+  },
+  {
+   "url": "https://www.chess.com/game/live/190015450104",
+   "color": "black",
+   "result": "checkmated",
+   "opp_rating": 1058,
+   "opening": "Four-Knights-Game-Italian-Variation",
+   "move_no": 19,
+   "fen": "r2qr1k1/ppp2pp1/1b1p3p/3P1b1N/2B5/2Q1B3/PPn2PPP/R4RK1 b - - 1 19",
+   "san": "Nxe3",
+   "best": "Re5",
+   "pv": [
+    "Re5",
+    "Bxb6",
+    "Bh7",
+    "Nxg7",
+    "cxb6",
+    "Rac1"
+   ],
+   "cp_before": 24,
+   "cp_after": -9999,
+   "clock": 86.1,
+   "phase": "middlegame",
+   "best_reply_captures": "pawn"
+  },
+  {
+   "url": "https://www.chess.com/game/live/190017154214",
+   "color": "black",
+   "result": "resigned",
+   "opp_rating": 1045,
+   "opening": "Four-Knights-Game-Italian-Variation",
+   "move_no": 24,
+   "fen": "2k4r/1pp2N2/p7/7p/P1b5/3r3P/1P4P1/R4R1K b - - 0 24",
+   "san": "Rh7",
+   "best": "Re8",
+   "pv": [
+    "Re8",
+    "Rac1",
+    "Bb3",
+    "Rc5",
+    "Rd2",
+    "Rxh5"
+   ],
+   "cp_before": 185,
+   "cp_after": -468,
+   "clock": 91.9,
+   "phase": "endgame",
+   "best_reply_captures": null
+  },
+  {
+   "url": "https://www.chess.com/game/live/190303676254",
+   "color": "black",
+   "result": "repetition",
+   "opp_rating": 1103,
+   "opening": "Italian-Game-Two-Knights-Modern-Bishops-Opening-4...h6-5.Nc3",
+   "move_no": 31,
+   "fen": "1r2rk2/p4p2/Pp1p4/1PpPp1P1/2P3PP/8/2bR4/5RK1 b - - 2 31",
+   "san": "Ke7",
+   "best": "Bh7",
+   "pv": [
+    "Bh7",
+    "h5",
+    "Kg7",
+    "g6",
+    "fxg6",
+    "h6+"
+   ],
+   "cp_before": 149,
+   "cp_after": -508,
+   "clock": 20.4,
+   "phase": "endgame",
+   "best_reply_captures": "bishop"
+  },
+  {
+   "url": "https://www.chess.com/game/live/190315445266",
+   "color": "black",
+   "result": "timeout",
+   "opp_rating": 1166,
+   "opening": "Scotch-Game-Schmidt-Variation-5.Nxc6-bxc6-6.Bd3",
+   "move_no": 42,
+   "fen": "3r2k1/p7/6R1/4P3/2pB1P2/2P2P2/1q1rNK2/4R3 b - - 0 42",
+   "san": "Kh7",
+   "best": "Kf7",
+   "pv": [
+    "Kf7",
+    "f5",
+    "R8xd4",
+    "e6+",
+    "Kf8",
+    "f6"
+   ],
+   "cp_before": 52,
+   "cp_after": -754,
+   "clock": 5.8,
+   "phase": "middlegame",
+   "best_reply_captures": null
+  },
+  {
+   "url": "https://www.chess.com/game/live/190302618130",
+   "color": "white",
+   "result": "resigned",
+   "opp_rating": 1092,
+   "opening": "French-Defense-Normal-Variation",
+   "move_no": 15,
+   "fen": "r2qk1nr/3nb3/b1p1p2p/1p1pPpp1/pP1P4/P3BN1P/2PQBPP1/R2N1RK1 w kq f6 0 15",
+   "san": "Nxg5",
+   "best": "exf6",
+   "pv": [
+    "exf6",
+    "Ngxf6",
+    "Ne5",
+    "Nxe5",
+    "dxe5",
+    "Ne4"
+   ],
+   "cp_before": 258,
+   "cp_after": -324,
+   "clock": 69.8,
+   "phase": "middlegame",
+   "best_reply_captures": "knight"
+  },
+  {
+   "url": "https://www.chess.com/game/live/190025267698",
+   "color": "black",
+   "result": "timeout",
+   "opp_rating": 1078,
+   "opening": "Ruy-Lopez-Opening-Old-Steinitz-Defense-4.d4-Bd7",
+   "move_no": 34,
+   "fen": "6k1/2p2pp1/1rPp2np/Q2Pp1q1/4P3/5NPP/6K1/2N2R2 b - - 16 34",
+   "san": "Qe3",
+   "best": "Nf4+",
+   "pv": [
+    "Nf4+",
+    "Kh1",
+    "Qxg3",
+    "Qd2",
+    "Qxh3+",
+    "Nh2"
+   ],
+   "cp_before": 370,
+   "cp_after": -207,
+   "clock": 12.7,
+   "phase": "middlegame",
+   "best_reply_captures": null
+  },
+  {
+   "url": "https://www.chess.com/game/live/190007546268",
+   "color": "white",
+   "result": "resigned",
+   "opp_rating": 1069,
+   "opening": "Philidor-Defense",
+   "move_no": 18,
+   "fen": "r2q1rk1/4b1pp/1pbp2n1/p3p3/P1P2p2/1PBP1N1P/1K1QBPP1/3R3R w - - 0 18",
+   "san": "g3",
+   "best": "Qc2",
+   "pv": [
+    "Qc2",
+    "Bf6",
+    "h4",
+    "Bb7",
+    "h5",
+    "Ne7"
+   ],
+   "cp_before": 66,
+   "cp_after": -588,
+   "clock": 125.5,
+   "phase": "middlegame",
+   "best_reply_captures": "pawn"
+  },
+  {
+   "url": "https://www.chess.com/game/live/190102741054",
+   "color": "black",
+   "result": "resigned",
+   "opp_rating": 1095,
+   "opening": "Torre-Attack-Fianchetto-Defense",
+   "move_no": 35,
+   "fen": "2rR1k2/1pP5/p5p1/2p5/5r2/8/PPP2P2/2K5 b - - 2 35",
+   "san": "Rxd8",
+   "best": "Ke7",
+   "pv": [
+    "Ke7",
+    "Rxc8",
+    "Kd7",
+    "Rg8",
+    "Kxc7",
+    "Rxg6"
+   ],
+   "cp_before": 2,
+   "cp_after": -802,
+   "clock": 11.8,
+   "phase": "endgame",
+   "best_reply_captures": "rook"
+  },
+  {
+   "url": "https://www.chess.com/game/live/190118310904",
+   "color": "white",
+   "result": "timeout",
+   "opp_rating": 1070,
+   "opening": "Giuoco-Piano-Game-Giuoco-Pianissimo-Variation-4...Nf6",
+   "move_no": 21,
+   "fen": "6k1/bpp3p1/3ppq2/p1n1p3/Pn2Pr2/1N1P1NQP/1PPR1PP1/R5K1 w - - 4 21",
+   "san": "Qg5",
+   "best": "Nxc5",
+   "pv": [
+    "Nxc5",
+    "Bxc5",
+    "c3",
+    "Nc6",
+    "Rf1",
+    "d5"
+   ],
+   "cp_before": 523,
+   "cp_after": -85,
+   "clock": 39.7,
+   "phase": "middlegame",
+   "best_reply_captures": "knight"
+  }
+ ]
+}
