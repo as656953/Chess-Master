@@ -3,11 +3,11 @@ import type { Game, Source } from './types';
 import { fetchChesscom, monthOf } from './ingest/chesscom';
 import { fetchLichess } from './ingest/lichess';
 import { buildHistory, type History } from './stats/history';
-import { reviewGame } from './engine/review';
+import { reviewGame, type GameReview } from './engine/review';
 import { buildPatterns, type Patterns } from './engine/patterns';
 import { verifyMoments, type VerifiedMoment } from './engine/verify';
 import type { Analyzer } from './engine/uci';
-import { deletePrefix, getItem, getMany, persistStorage, setItem } from './store';
+import { deletePrefix, getItem, getMany, keysWithPrefix, persistStorage, setItem } from './store';
 import { parsePlayers, removePlayer, upsertPlayer, type PlayerEntry } from './players';
 import { reviewWithCache, verifyWithCache, type MoveCache, type Verdict, type VerdictCache } from './engine/review-cache';
 import { deckCandidates } from './train/cards';
@@ -175,6 +175,33 @@ function verdictCache(site: Source, name: string): VerdictCache {
     },
     put: (x, v) => setItem(k(x), v, 'reviews'),
   };
+}
+
+/** The stored engine review of one game, if the deep review or the Games tab has made one. */
+export async function storedReview(site: Source, name: string, game: Game): Promise<GameReview | null> {
+  const moves = (await moveCache(site, name).getMany([game.id])).get(game.id);
+  return moves ? { game, moves } : null;
+}
+
+/** Stored reviews for several games at once (the visible page of the Games list). */
+export async function storedReviews(site: Source, name: string, games: readonly Game[]): Promise<Map<string, GameReview>> {
+  const got = await moveCache(site, name).getMany(games.map((g) => g.id));
+  return new Map(games.filter((g) => got.has(g.id)).map((g) => [g.id, { game: g, moves: got.get(g.id)! }]));
+}
+
+/** Ids of every game with a stored review (for the Games list). */
+export async function reviewedIds(site: Source, name: string): Promise<Set<string>> {
+  const prefix = `${reviewPrefix(site, name)}m:${REVIEW_DEPTH}:${REVIEW_SCHEMA}:`;
+  return new Set((await keysWithPrefix(prefix, 'reviews')).map((k) => k.slice(prefix.length)));
+}
+
+/** Review one game now (Games tab), stored exactly like the deep review's so the two share it. */
+export async function reviewOneGame(
+  site: Source, name: string, game: Game, engine: Analyzer, onPosition?: () => void,
+): Promise<GameReview> {
+  const r = await reviewGame(game, engine, { depth: REVIEW_DEPTH, onPosition });
+  await moveCache(site, name).put(game.id, r.moves);
+  return r;
 }
 
 export async function deepReview(

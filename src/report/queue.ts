@@ -10,6 +10,7 @@ import { stopRuleText } from './habits';
 import { stopRule } from '../stats/stoprule';
 import { gradeFor, habitActions, routeHref, type Action } from './actions';
 import { boardHtml } from './board';
+import { gameHref } from '../review/route';
 import { adviceSentence, firstSentence } from './poster';
 import { clockText, esc, int } from './format';
 
@@ -34,7 +35,7 @@ function momentFigure(m: VerifiedMoment): string {
   const side = m.game.color === 'black' ? '…' : '.';
   return `<figure class="fix-board">
     ${boardHtml(m.move.fen, m.game.color, { played: [m.move.from, m.move.to], best: m.bestFrom ? [m.bestFrom, m.bestTo] : null }, `Your position before move ${m.move.moveNo}`)}
-    <figcaption class="small mut">Move ${m.move.moveNo}${m.move.clock !== null ? `, ${esc(clockText(m.move.clock))} left` : ''}: you played <span class="mono">${m.move.moveNo}${side} ${esc(m.move.san)}</span>${m.best ? `; <span class="mono">${esc(m.best)}</span> held` : ''}. <a href="${esc(m.game.url)}" target="_blank" rel="noopener">Open the game</a></figcaption>
+    <figcaption class="small mut">Move ${m.move.moveNo}${m.move.clock !== null ? `, ${esc(clockText(m.move.clock))} left` : ''}: you played <span class="mono">${m.move.moveNo}${side} ${esc(m.move.san)}</span>${m.best ? `; <span class="mono">${esc(m.best)}</span> held` : ''}. <a href="${esc(gameHref(m.game.id, m.move.ply))}">Step through the game</a></figcaption>
   </figure>`;
 }
 

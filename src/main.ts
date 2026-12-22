@@ -3,12 +3,17 @@ import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
 import '@fontsource-variable/jetbrains-mono/wght.css';
 import './styles.css';
 import './report/report.css';
+import './review/review.css';
 import type { Game, Source } from './types';
 import { deepReview, history, loadGames, pickForReview, recentPlayers, rememberPlayer, forgetPlayer, LICHESS_MAX, type Loaded, type Review } from './pipeline';
 import { isStale, timeAgo, type PlayerEntry } from './players';
 import { renderReport, reviewProgressHtml, header, SITE_NAME } from './report/render';
 import { renderTrain, ensureDeck } from './train/view';
 import { leaveTrain } from './train/drills';
+import { leaveViewer, renderViewer } from './review/viewer';
+import { renderGames } from './review/games-view';
+import { parseGamesRoute } from './review/route';
+import { applyBoardPrefs } from './review/settings';
 import { boardHtml } from './report/board';
 import { createBrowserEngine } from './engine/browser';
 import type { UciEngine } from './engine/uci';
@@ -32,6 +37,7 @@ const DEMO_FEN = 'r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P4/2PBPN2/PP1N1PPP/R1BQ1RK1 w - 
 
 function landing(error = '') {
   leaveTrain();
+  leaveViewer();
   current = null;
   stopEngine();
   if (location.hash) history_replace('');
@@ -236,19 +242,47 @@ function toast(msg: string) {
   toastTimer = setTimeout(() => el.classList.remove('on'), 6000);
 }
 
+/** Which Games view is on screen ('list' or a game id), so a background re-render can leave it alone. */
+let gamesShown = '';
+
 function show(site: Source, name: string, games: Game[], review: Review | null) {
   const onTrain = location.hash === '#train' || location.hash.startsWith('#train/');
   const route = parseTrainRoute(location.hash);
-  const sameView = current?.site === site && current?.name === name && onTrain;
+  const gamesRoute = parseGamesRoute(location.hash);
+  const samePlayer = current?.site === site && current?.name === name;
+  const sameView = samePlayer && onTrain;
   current = { site, name, games, review };
   const h = history(games);
   const id = runId;
+  if (gamesRoute) {
+    // a review finishing in the background mustn't yank someone out of the game they're stepping through;
+    // navigating to another game or to the list (a different key) always renders
+    const key = gamesRoute.view === 'list' ? 'list' : gamesRoute.id;
+    if (samePlayer && key === gamesShown && document.querySelector('.vw-main, .drill, .glist')) return;
+    gamesShown = key;
+    leaveTrain();
+    leaveViewer();
+    app.innerHTML = `<main>${header({ site, name, h }, 'games')}<div id="games-root"></div></main>`;
+    bindHeader(site, name);
+    const gctx = {
+      site, name, h, games,
+      get review() { return current?.name === name ? current.review : review; },
+      engine: getEngine, root: document.getElementById('games-root') as HTMLElement,
+      isCurrent: () => id === runId && location.hash.startsWith('#games') && current?.name === name,
+    };
+    const game = gamesRoute.view === 'game' ? games.find((g) => g.id === gamesRoute.id) : undefined;
+    if (game && gamesRoute.view === 'game') void renderViewer(gctx, game, gamesRoute.ply, () => { location.hash = '#games'; });
+    else void renderGames(gctx);
+    return;
+  }
   if (onTrain) {
     // a habit's deep link runs once: the address goes back to #train, so a reload shows Train home
     if (route) window.history.replaceState(null, '', '#train');
     // don't interrupt a drill in progress when the review finishes in the background
     if (!route && sameView && document.querySelector('.drill')) return;
     leaveTrain();
+    leaveViewer();
+    gamesShown = '';
     app.innerHTML = `<main>${header({ site, name, h }, 'train')}<div id="train-root"></div></main>`;
     bindHeader(site, name);
     void renderTrain({
@@ -260,6 +294,8 @@ function show(site: Source, name: string, games: Game[], review: Review | null) 
     return;
   }
   leaveTrain(); // leaving Train mid-drill: destroy its board / sparring engine
+  leaveViewer();
+  gamesShown = '';
   const scrollY = window.scrollY;
   app.innerHTML = `<main>${renderReport({ site, name, h, review })}</main>`;
   if (review) window.scrollTo({ top: scrollY });
@@ -348,7 +384,7 @@ function isPicking(): boolean {
 /** Returning visitors go straight to their last report, from this browser's cache. */
 async function boot() {
   const last = readPrefs();
-  if ((location.hash === '#report' || location.hash.startsWith('#train')) && validName(last.name)) {
+  if ((location.hash === '#report' || location.hash.startsWith('#train') || location.hash.startsWith('#games')) && validName(last.name)) {
     void start(last.site, last.name, false);
     return;
   }
@@ -363,4 +399,5 @@ async function boot() {
   landing();
 }
 
+applyBoardPrefs();
 void boot();

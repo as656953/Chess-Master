@@ -1,5 +1,6 @@
 /** Drill mechanics shared by every Train session: layout, coach, mistake cards, puzzles. */
 import { esc, clockText, pawns } from '../report/format';
+import { gameHref } from '../review/route';
 import { createBoard, BoardGone, type PlayBoard } from './board';
 import { checkMove } from './answer';
 import { coachIntroCard, coachIntroPuzzle, coachHint, coachWrong } from './coach';
@@ -300,7 +301,7 @@ async function playCard(ctx: TrainCtx, state: TrainState, card: TrainCard, i: nu
     <span class="small">First try: ${pawns(first!.userCp)} after your move · best ${pawns(first!.bestCp)}</span></div>
     ${p ? `<p class="small"><strong>In the game:</strong> ${esc(p.explanation)}</p>
     ${p.refutation.length ? `<p class="small mut">Their reply was going to be ${esc(p.refutation.join(' '))}</p>` : ''}` : ''}
-    ${card.gameUrl ? `<p class="small"><a href="${esc(card.gameUrl)}" target="_blank" rel="noopener">Open the game</a></p>` : ''}
+    ${card.gameUrl ? `<p class="small">${viewerLink(card)}<a href="${esc(card.gameUrl)}" target="_blank" rel="noopener">Open on the site</a></p>` : ''}
     ${themes.length ? `<ul class="chips small">${themes.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
     <div class="row"><button type="button" id="next">${i + 1 < n ? 'Next' : 'Finish'}</button></div>`;
   await nextClick(ui.side);
@@ -462,4 +463,11 @@ async function playPuzzle(
   await (clean && i + 1 < n ? Promise.race([nextClick(ui.side), sleep(AUTO_NEXT_MS)]) : nextClick(ui.side));
   ui.board.destroy();
   return clean;
+}
+
+/** Mistake and punish cards come from a game in the player's history: link it in the viewer at that move. */
+function viewerLink(card: TrainCard): string {
+  const [kind, gameId, ply] = card.id.split(':');
+  if ((kind !== 'mistake' && kind !== 'punish') || !gameId || !/^\d+$/.test(ply ?? '')) return '';
+  return `<a href="${esc(gameHref(gameId, Number(ply)))}">Step through the game</a> · `;
 }

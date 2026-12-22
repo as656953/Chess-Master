@@ -5,6 +5,7 @@ import { Markers, MARKER_TYPE } from 'cm-chessboard/src/extensions/markers/Marke
 import { Arrows, ARROW_TYPE } from 'cm-chessboard/src/extensions/arrows/Arrows.js';
 import { PromotionDialog, PROMOTION_DIALOG_RESULT_TYPE } from 'cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js';
 import type { Color } from '../types';
+import { boardPrefs, pieceSprite } from '../review/settings';
 import { play, cueFor } from './sound';
 import 'cm-chessboard/assets/chessboard.css';
 import 'cm-chessboard/assets/extensions/markers/markers.css';
@@ -26,6 +27,10 @@ export interface PlayBoard {
   arrow(from: string, to: string, kind: 'good' | 'bad'): void;
   mark(square: string, kind: 'good' | 'bad'): void;
   clearMarks(): void;
+  /** yellow last-move squares, like most chess sites */
+  highlight(from: string, to: string): void;
+  /** turn the board around */
+  flip(): Promise<void>;
   disable(): void;
   destroy(): void;
   readonly gone: boolean;
@@ -37,7 +42,7 @@ export function createBoard(el: HTMLElement, fen: string, orientation: Color): P
     position: fen,
     orientation: orientation === 'white' ? COLOR.white : COLOR.black,
     assetsUrl: ASSETS,
-    style: { borderType: BORDER_TYPE.thin, pieces: { file: 'pieces/staunty.svg' }, animationDuration: 200 },
+    style: { borderType: BORDER_TYPE.thin, pieces: { file: pieceSprite() }, showCoordinates: boardPrefs().coords, animationDuration: 200 },
     extensions: [{ class: Markers, props: { autoMarkers: MARKER_TYPE.square } }, { class: Arrows }, { class: PromotionDialog }],
   });
   const color = orientation === 'white' ? COLOR.white : COLOR.black;
@@ -127,6 +132,13 @@ export function createBoard(el: HTMLElement, fen: string, orientation: Color): P
       board.removeArrows();
       board.removeMarkers(MARKER_TYPE.framePrimary);
       board.removeMarkers(MARKER_TYPE.frameDanger);
+    },
+    highlight(from, to) {
+      lastMove(from, to);
+    },
+    async flip() {
+      if (destroyed) return;
+      await board.setOrientation(board.getOrientation() === COLOR.white ? COLOR.black : COLOR.white);
     },
     disable() {
       pending = null;

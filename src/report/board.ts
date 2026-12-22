@@ -1,8 +1,9 @@
 import type { Color } from '../types';
 import { esc } from './format';
+import { pieceSprite } from '../review/settings';
 
 /** Same piece art as the interactive boards (cm-chessboard's staunty sprite, MIT). */
-const SPRITE = `${import.meta.env?.BASE_URL ?? '/'}cm/pieces/staunty.svg`;
+const sprite = () => `${import.meta.env?.BASE_URL ?? '/'}cm/${pieceSprite()}`;
 const NAMES: Record<string, string> = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' };
 
 export interface BoardMarks {
@@ -24,7 +25,7 @@ export function boardHtml(fen: string, orientation: Color, marks: BoardMarks = {
       const pc = rows[rr]?.[ff] ?? '.';
       const cls = ['sq', (rr + ff) % 2 ? 'd' : 'l', played.has(sq) ? 'p' : best.has(sq) ? 'b' : ''].join(' ').trim();
       const id = (pc === pc.toUpperCase() ? 'w' : 'b') + pc.toLowerCase();
-      const piece = pc === '.' ? '' : `<svg class="pc" viewBox="0 0 40 40" aria-hidden="true"><use href="${SPRITE}#${id}"/></svg>`;
+      const piece = pc === '.' ? '' : `<svg class="pc" viewBox="0 0 40 40" aria-hidden="true"><use href="${sprite()}#${id}"/></svg>`;
       const title = pc === '.' ? sq : `${sq} ${pc === pc.toUpperCase() ? 'white' : 'black'} ${NAMES[pc.toLowerCase()] ?? ''}`;
       cells.push(`<div class="${cls}" title="${esc(title)}">${piece}</div>`);
     }

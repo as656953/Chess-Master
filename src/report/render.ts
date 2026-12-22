@@ -6,6 +6,7 @@ import { pickHabits } from './habits';
 import { poster } from './poster';
 import { fixQueue, plan } from './queue';
 import { habitActions, routeHref, type Action } from './actions';
+import { gameHref } from '../review/route';
 import { boardHtml } from './board';
 import { explainMoment } from './explain';
 import { esc, int, monthYear, pawns, clockText } from './format';
@@ -40,13 +41,13 @@ export function renderReport(ctx: Ctx): string {
   ].join('');
 }
 
-export type Tab = 'report' | 'train';
+export type Tab = 'report' | 'train' | 'games';
 
 export function header({ site, name, h }: Pick<Ctx, 'site' | 'name' | 'h'>, tab: Tab): string {
   const t = (id: Tab, label: string) => `<a href="#${id}" class="tab" ${tab === id ? 'aria-current="page"' : ''}>${label}</a>`;
   return `<header class="band top"><div class="wrap topbar">
     <div class="who"><strong>${esc(name)}</strong> <span class="mut">· ${SITE_NAME[site]} · ${site === 'lichess' && h.total >= LICHESS_MAX ? `last ${int(h.total)}` : int(h.total)} games · ${monthYear(h.first)} – ${monthYear(h.last)}</span></div>
-    <nav class="tabs" aria-label="Sections">${t('report', 'Report')}${t('train', 'Train')}</nav>
+    <nav class="tabs" aria-label="Sections">${t('report', 'Report')}${t('games', 'Games')}${t('train', 'Train')}</nav>
     <div class="actions"><button type="button" class="ghost" id="refresh">Refresh<span class="long"> games</span></button><button type="button" class="ghost" id="restart"><span class="long">Another player</span><span class="short">Switch</span></button></div>
   </div></header>`;
 }
@@ -147,7 +148,7 @@ function moments({ review }: Ctx): string {
       <p class="small"><strong>${pawns(m.cpBefore)} → ${pawns(m.cpAfter)}</strong>${m.move.clock !== null ? ` · ${clockText(m.move.clock)} on your clock` : ''} · you were ${m.game.color}</p>
       <p class="small">${esc(explainMoment(m))}</p>
       ${m.refutation.length ? `<p class="small mut">Their best reply: <span class="mono">${esc(m.refutation.join(' '))}</span></p>` : ''}
-      <a class="small" href="${esc(m.game.url)}" target="_blank" rel="noopener">Open the game</a>
+      <p class="small frame-links"><a href="${esc(gameHref(m.game.id, m.move.ply))}">Step through it</a> · <a href="${esc(m.game.url)}" target="_blank" rel="noopener">Open on the site</a></p>
     </article>`).join('')}</div></div></section>`;
 }
 
