@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fromChesscom, fromLichess, parsePgnClocks, chesscomOpeningFamily } from '../src/ingest/normalize';
 
-const recent = JSON.parse(readFileSync(new URL('./fixtures/golden/recent.json', import.meta.url), 'utf8'));
+// one real player's recent chess.com games: gitignored, so these tests run locally and skip in CI
+const RECENT = new URL('./fixtures/golden/recent.json', import.meta.url);
+const hasRecent = existsSync(RECENT);
+const recent = hasRecent ? JSON.parse(readFileSync(RECENT, 'utf8')) : [];
 const lichessLines = readFileSync(new URL('./fixtures/lichess-sample.ndjson', import.meta.url), 'utf8')
   .trim().split('\n').map((l) => JSON.parse(l));
 
@@ -26,7 +29,7 @@ describe('chesscomOpeningFamily', () => {
   });
 });
 
-describe('fromChesscom', () => {
+describe.runIf(hasRecent)('fromChesscom', () => {
   it('normalizes a drawn game from the black side', () => {
     const g = fromChesscom(recent[0], 'magmuscarlsun');
     expect(g).not.toBeNull();
