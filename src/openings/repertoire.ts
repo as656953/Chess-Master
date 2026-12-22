@@ -33,6 +33,22 @@ export function puzzleTagsFor(name: string): string[] {
   return out;
 }
 
+const words = (s: string) => s.toLowerCase().replace(/['’.]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+
+/**
+ * Puzzle shard for an opening family as the ingest step names it ("Caro Kann Defense Advance"; no hyphen, no
+ * "Variation"). Exact line first, else the longest shipped family that the name starts with.
+ */
+export function openingTagFor(family: string, tags: readonly string[]): string | null {
+  const f = words(family);
+  if (!f) return null;
+  const norm = tags.map((t) => [t, words(t)] as const);
+  const exact = norm.find(([, n]) => n === f || n === `${f} variation`);
+  if (exact) return exact[0];
+  const prefix = norm.filter(([, n]) => f.startsWith(`${n} `)).sort((x, y) => y[1].length - x[1].length)[0];
+  return prefix?.[0] ?? null;
+}
+
 export interface DecisionVerdict {
   path: string;
   fen: string;

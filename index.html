@@ -2,14 +2,26 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon-180x180.png" />
+    <meta name="theme-color" content="#312e2b" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Chess Coach: find the habits that cost you games</title>
     <meta name="description" content="Free chess game analysis for chess.com and Lichess players. Your whole history, your clock habits, and Stockfish-verified mistakes, in your browser." />
     <meta name="color-scheme" content="dark" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Chess Coach" />
+    <meta property="og:title" content="Chess Coach: find the habits that cost you games" />
+    <meta property="og:description" content="Your whole chess.com or Lichess history, checked with Stockfish in your browser: the habits costing you points, and drills from your own positions. Free." />
+    <meta property="og:image" content="%VITE_SITE_URL%/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
   </head>
   <body>
     <div id="app"><p style="padding:24px">Loading…</p></div>
+    <footer class="site-foot"><div class="wrap"><a href="#about">About &amp; FAQ</a><a href="#privacy">Privacy</a><span>Analysis by Stockfish 19 (GPL-3.0). Not affiliated with chess.com or Lichess.</span></div></footer>
     <noscript><p style="padding:24px">This app needs JavaScript: the chess engine runs in your browser.</p></noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>

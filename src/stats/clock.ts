@@ -53,8 +53,9 @@ export function avgClockAfterMove(games: readonly Game[], move = 15): number | n
 
 /** Average seconds left after each move number (1..maxMoves), for the player and for their opponents. */
 export function clockCurve(games: readonly Game[], timeClass: string, maxMoves = 40): { me: number[]; opp: number[]; games: number } {
-  const sums = { me: new Array(maxMoves).fill(0), opp: new Array(maxMoves).fill(0) };
-  const counts = { me: new Array(maxMoves).fill(0), opp: new Array(maxMoves).fill(0) };
+  const zeros = () => Array.from({ length: maxMoves }, () => 0);
+  const sums = { me: zeros(), opp: zeros() };
+  const counts = { me: zeros(), opp: zeros() };
   let n = 0;
   for (const g of games) {
     if (g.timeClass !== timeClass || !g.clocks.length) continue;

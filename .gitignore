@@ -26,3 +26,8 @@ dist-ssr
 # Local-only golden fixtures (a real player's full game history)
 tests/fixtures/golden/
 .tmp/
+.playwright-mcp/
+test-results/
+playwright-report/
+.env.local
+.env.*.local

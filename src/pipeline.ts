@@ -7,12 +7,15 @@ import { reviewGame, type GameReview } from './engine/review';
 import { buildPatterns, type Patterns } from './engine/patterns';
 import { verifyMoments, type VerifiedMoment } from './engine/verify';
 import type { Analyzer } from './engine/uci';
-import { getItem, setItem } from './store';
+import { deletePrefix, getItem, getMany, keysWithPrefix, persistStorage, setItem } from './store';
+import { parsePlayers, removePlayer, upsertPlayer, type PlayerEntry } from './players';
+import { reviewWithCache, verifyWithCache, type MoveCache, type Verdict, type VerdictCache } from './engine/review-cache';
 import { deckCandidates } from './train/cards';
 import { conversionStarts, type ConversionStart } from './train/conversion';
 import type { MoveRow } from './engine/review';
 import { thinkMoves, thinkProfile, fastFor, type ThinkProfile } from './stats/think';
 import { pausePositions, type PausePosition } from './train/pause';
+import { forgetLiveTrain } from './train/state';
 
 export const REVIEW_GAMES = 50;
 export const REVIEW_DEPTH = 12;
@@ -59,12 +62,19 @@ export interface FetchProgress {
   label: string;
 }
 
+export interface Loaded {
+  games: Game[];
+  fetchedAt: number;
+  /** true when the games came straight from this browser's cache, without asking the site */
+  fromCache: boolean;
+}
+
 /** Load games, using the cache and fetching only what's new when one exists. */
 export async function loadGames(
   site: Source, name: string, opts: { refresh: boolean; onProgress: (p: FetchProgress) => void },
-): Promise<Game[]> {
+): Promise<Loaded> {
   const cached = await getItem<Cached>(key(site, name));
-  if (cached && !opts.refresh) return cached.games;
+  if (cached && !opts.refresh) return { games: cached.games, fetchedAt: cached.fetchedAt ?? 0, fromCache: true };
 
   const old = cached?.games ?? [];
   const lastEnd = old.reduce((m, g) => Math.max(m, g.end), 0);
@@ -88,8 +98,39 @@ export async function loadGames(
   const byId = new Map(old.map((g) => [g.id, g]));
   for (const g of fresh) byId.set(g.id, g);
   const games = [...byId.values()].sort((a, b) => a.end - b.end);
-  await setItem(key(site, name), { games, fetchedAt: Date.now() } satisfies Cached);
-  return games;
+  const fetchedAt = Date.now();
+  await setItem(key(site, name), { games, fetchedAt } satisfies Cached);
+  return { games, fetchedAt, fromCache: false };
+}
+
+const PLAYERS_KEY = 'players';
+
+/** Recent players, newest first. Falls back to the last player of a pre-v0.4 build if their games are cached. */
+export async function recentPlayers(legacy?: { site: Source; name: string }): Promise<PlayerEntry[]> {
+  const list = parsePlayers(await getItem<unknown>(PLAYERS_KEY));
+  if (list.length || !legacy?.name) return list;
+  const cached = await getItem<Cached>(key(legacy.site, legacy.name));
+  if (!cached?.games?.length) return [];
+  const fetchedAt = cached.fetchedAt ?? 0;
+  return [{ site: legacy.site, name: legacy.name, games: cached.games.length, fetchedAt, lastOpened: fetchedAt }];
+}
+
+export async function rememberPlayer(site: Source, name: string, loaded: Pick<Loaded, 'games' | 'fetchedAt'>): Promise<void> {
+  const list = parsePlayers(await getItem<unknown>(PLAYERS_KEY));
+  await setItem(PLAYERS_KEY, upsertPlayer(list, { site, name, games: loaded.games.length, fetchedAt: loaded.fetchedAt, lastOpened: Date.now() }));
+}
+
+/** Delete everything stored for one player: games, reviews, training progress. */
+export async function forgetPlayer(site: Source, name: string): Promise<void> {
+  const k = key(site, name);
+  await Promise.all([
+    deletePrefix(k, { exact: true }),
+    deletePrefix(`${k}:`),
+    deletePrefix(reviewPrefix(site, name), { store: 'reviews' }),
+  ]);
+  forgetLiveTrain(site, name);
+  const list = parsePlayers(await getItem<unknown>(PLAYERS_KEY));
+  await setItem(PLAYERS_KEY, removePlayer(list, site, name));
 }
 
 export function history(games: readonly Game[]): History {
@@ -109,6 +150,60 @@ export interface ReviewProgress {
   total: number;
 }
 
+/** Bump when MoveRow's shape changes, so old per-game reviews are re-run instead of misread. */
+const REVIEW_SCHEMA = 'r1';
+/** Per-player key prefix in the "reviews" store (cleared together with the player). */
+export const reviewPrefix = (site: Source, name: string) => `${key(site, name)}:`;
+
+function moveCache(site: Source, name: string): MoveCache {
+  const k = (id: string) => `${reviewPrefix(site, name)}m:${REVIEW_DEPTH}:${REVIEW_SCHEMA}:${id}`;
+  return {
+    async getMany(ids) {
+      const got = await getMany<MoveRow[]>(ids.map(k), 'reviews');
+      return new Map(ids.filter((id) => got.has(k(id))).map((id) => [id, got.get(k(id)) as MoveRow[]]));
+    },
+    put: (id, moves) => setItem(k(id), moves, 'reviews'),
+  };
+}
+
+function verdictCache(site: Source, name: string): VerdictCache {
+  const k = (v: string) => `${reviewPrefix(site, name)}v:${VERIFY_DEPTH}:${v}`;
+  return {
+    async getMany(keys) {
+      const got = await getMany<Verdict>(keys.map(k), 'reviews');
+      return new Map(keys.filter((x) => got.has(k(x))).map((x) => [x, got.get(k(x)) as Verdict]));
+    },
+    put: (x, v) => setItem(k(x), v, 'reviews'),
+  };
+}
+
+/** The stored engine review of one game, if the deep review or the Games tab has made one. */
+export async function storedReview(site: Source, name: string, game: Game): Promise<GameReview | null> {
+  const moves = (await moveCache(site, name).getMany([game.id])).get(game.id);
+  return moves ? { game, moves } : null;
+}
+
+/** Stored reviews for several games at once (the visible page of the Games list). */
+export async function storedReviews(site: Source, name: string, games: readonly Game[]): Promise<Map<string, GameReview>> {
+  const got = await moveCache(site, name).getMany(games.map((g) => g.id));
+  return new Map(games.filter((g) => got.has(g.id)).map((g) => [g.id, { game: g, moves: got.get(g.id)! }]));
+}
+
+/** Ids of every game with a stored review (for the Games list). */
+export async function reviewedIds(site: Source, name: string): Promise<Set<string>> {
+  const prefix = `${reviewPrefix(site, name)}m:${REVIEW_DEPTH}:${REVIEW_SCHEMA}:`;
+  return new Set((await keysWithPrefix(prefix, 'reviews')).map((k) => k.slice(prefix.length)));
+}
+
+/** Review one game now (Games tab), stored exactly like the deep review's so the two share it. */
+export async function reviewOneGame(
+  site: Source, name: string, game: Game, engine: Analyzer, onPosition?: () => void,
+): Promise<GameReview> {
+  const r = await reviewGame(game, engine, { depth: REVIEW_DEPTH, onPosition });
+  await moveCache(site, name).put(game.id, r.moves);
+  return r;
+}
+
 export async function deepReview(
   site: Source, name: string, games: readonly Game[], engine: Analyzer,
   onProgress: (p: ReviewProgress) => void, isCancelled: () => boolean,
@@ -118,24 +213,22 @@ export async function deepReview(
   const cached = await getItem<Review>(rkey);
   if (cached && cached.ids.join() === ids.join() && cached.candidates && cached.conversions && cached.think && cached.pause) return cached;
 
-  const reviews: GameReview[] = [];
-  for (let i = 0; i < games.length; i++) {
-    if (isCancelled()) return null;
-    try {
-      reviews.push(await reviewGame(games[i], engine, { depth: REVIEW_DEPTH }));
-    } catch (e) {
-      console.warn('Skipping a game the engine could not read', games[i].url, e);
-    }
-    onProgress({ phase: 'review', done: i + 1, total: games.length });
-  }
+  // only games without a stored review go to the engine
+  const reviews = await reviewWithCache(games, (g) => reviewGame(g, engine, { depth: REVIEW_DEPTH }), moveCache(site, name), {
+    onProgress: (done, total) => onProgress({ phase: 'review', done, total }),
+    isCancelled,
+  });
+  if (!reviews) return null;
   const p = buildPatterns(reviews);
   const cands = p.worst.slice(0, MOMENTS * 2);
   let checked = 0;
   onProgress({ phase: 'verify', done: 0, total: cands.length });
-  const moments = await verifyMoments(cands, engine, {
-    depth: VERIFY_DEPTH, keep: MOMENTS,
-    onCheck: () => onProgress({ phase: 'verify', done: ++checked, total: cands.length }),
-  });
+  const moments = await verifyWithCache(
+    cands,
+    async (c) => (await verifyMoments([c], engine, { depth: VERIFY_DEPTH }))[0] ?? null,
+    verdictCache(site, name),
+    { keep: MOMENTS, isCancelled, onCheck: () => onProgress({ phase: 'verify', done: ++checked, total: cands.length }) },
+  );
   if (isCancelled()) return null;
   const { worst: _w, ...patterns } = p;
   const candidates = deckCandidates(reviews, DECK_CANDIDATES).map((c) => ({
@@ -150,6 +243,7 @@ export async function deepReview(
     pause: pausePositions(reviews, fast),
   };
   await setItem(rkey, review);
+  void persistStorage();
   return review;
 }
 

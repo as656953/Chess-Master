@@ -1,16 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fetchChesscom, UserNotFoundError } from '../src/ingest/chesscom';
 import { fetchLichess } from '../src/ingest/lichess';
 
-const recent = JSON.parse(readFileSync(new URL('./fixtures/golden/recent.json', import.meta.url), 'utf8'));
+// one real player's recent chess.com games: gitignored, so these tests run locally and skip in CI
+const RECENT = new URL('./fixtures/golden/recent.json', import.meta.url);
+const hasRecent = existsSync(RECENT);
+const recent = hasRecent ? JSON.parse(readFileSync(RECENT, 'utf8')) : [];
 const ndjson = readFileSync(new URL('./fixtures/lichess-sample.ndjson', import.meta.url), 'utf8');
 
 function jsonRes(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 }
 
-describe('fetchChesscom', () => {
+describe.runIf(hasRecent)('fetchChesscom', () => {
   it('walks the archives in order, reports progress, and skips months before `since`', async () => {
     const calls: string[] = [];
     const fetcher = vi.fn(async (url: string) => {

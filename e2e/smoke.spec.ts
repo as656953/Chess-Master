@@ -1,0 +1,85 @@
+import { readFileSync } from 'node:fs';
+import { test, expect, type Page } from '@playwright/test';
+
+/** Six real public Lichess games (committed fixture), served in place of the Lichess API. */
+const GAMES = readFileSync(new URL('../tests/fixtures/lichess-sample.ndjson', import.meta.url), 'utf8');
+const PLAYER = 'EricRosen';
+
+async function mockSites(page: Page) {
+  // nothing may reach a real chess site during a test (registered first: later routes take priority)
+  await page.route(/https:\/\/(api\.chess\.com|lichess\.org)\//, (r) => r.fulfill({ status: 404, body: '' }));
+  await page.route('https://lichess.org/api/games/user/**', (r) =>
+    r.fulfill({ status: 200, contentType: 'application/x-ndjson', body: GAMES }));
+}
+
+async function openPlayer(page: Page) {
+  await page.goto('/');
+  await page.locator('.site').getByText('Lichess').click();
+  await page.fill('#username', PLAYER);
+  await page.getByRole('button', { name: 'Analyze my games' }).click();
+  await expect(page.locator('.poster h1')).toBeVisible({ timeout: 30_000 });
+}
+
+test.beforeEach(async ({ page }) => { await mockSites(page); });
+
+test('first visit: username → report → Train → a puzzle on the board', async ({ page }) => {
+  await openPlayer(page);
+  await expect(page.locator('.who')).toContainText('6 games');
+  await expect(page.locator('.poster .btn')).toBeVisible();
+
+  await page.locator('a.tab[href="#train"]').click();
+  await expect(page.locator('.momentum')).toBeVisible();
+  await page.locator('#start-puzzles').click();
+  await expect(page.locator('.drill .play-board [data-square]').first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('#status')).toContainText(/Your move/, { timeout: 15_000 });
+});
+
+test('games tab: open a game and step through it with the keyboard', async ({ page }) => {
+  await openPlayer(page);
+  await page.locator('a.tab[href="#games"]').click();
+  await expect(page.locator('.glist .grow')).toHaveCount(6);
+  await page.locator('.glist .grow').first().click();
+  await expect(page.locator('.vw-main')).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.mv-b.on')).toHaveAttribute('data-ply', '0');
+  await page.keyboard.press('End');
+  await expect(page).toHaveURL(/\?ply=\d+$/);
+});
+
+test('works offline once loaded: reload with no network opens the saved player', async ({ page, context }) => {
+  await openPlayer(page);
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  // let the new service worker take control of this page before going offline
+  await page.reload();
+  await expect(page.locator('.poster h1')).toBeVisible({ timeout: 30_000 });
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator('.poster h1')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.who')).toContainText(PLAYER);
+  // the page really came from the service worker, not a lucky network
+  expect(await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+  expect(await page.evaluate(() => navigator.onLine)).toBe(false);
+  await context.setOffline(false);
+});
+
+test('runs under the production security policy (vercel.json) with no violations', async ({ page }) => {
+  const vercel = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8')) as { headers: { source: string; headers: { key: string; value: string }[] }[] };
+  const csp = vercel.headers.flatMap((h) => h.headers).find((h) => h.key === 'Content-Security-Policy')!.value;
+  // add the header to every same-origin response, as Vercel would (documents and the engine worker)
+  await page.route('http://localhost:4173/**', async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, headers: { ...res.headers(), 'content-security-policy': csp } });
+  });
+  const violations: string[] = [];
+  page.on('console', (m) => { if (/Content Security Policy|Refused to/i.test(m.text())) violations.push(m.text()); });
+  await page.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', (e) => console.error(`Refused to load ${e.blockedURI} (${e.violatedDirective})`));
+  });
+  await openPlayer(page);
+  // the deep review runs Stockfish in its worker: wait until it has produced the moments section or finished
+  await expect(page.locator('#review-progress')).toHaveCount(0, { timeout: 90_000 });
+  await page.locator('a.tab[href="#train"]').click();
+  await page.locator('#start-puzzles').click();
+  await expect(page.locator('.drill .play-board [data-square]').first()).toBeVisible({ timeout: 30_000 });
+  expect(violations).toEqual([]);
+});

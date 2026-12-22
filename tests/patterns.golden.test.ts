@@ -3,7 +3,7 @@
  * (Stockfish 19 depth 16 on 64 games) through the TS patterns code; it must reproduce
  * reference/patterns.json. Fixture is local-only (gitignored).
  */
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { buildPatterns } from '../src/engine/patterns';
 import { outcomeOf } from '../src/ingest/normalize';
@@ -32,7 +32,9 @@ function load(): GameReview[] {
 }
 
 describe.runIf(existsSync(file))('patterns match the Python prototype', () => {
-  const p = buildPatterns(load());
+  // loaded in beforeAll: a skipped describe still runs its body to collect tests, so no file reads up here
+  let p!: ReturnType<typeof buildPatterns>;
+  beforeAll(() => { p = buildPatterns(load()); });
 
   it('counts moves, labels and ACPL', () => {
     expect(p.games).toBe(expected.games);

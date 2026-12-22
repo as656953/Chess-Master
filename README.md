@@ -25,8 +25,11 @@ Product context and research: the "Chess coach app brief" artifact.
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # vitest: 91 tests, including the real WASM engine under Node
-npm run build      # tsc + vite build -> dist/ (static; any host works)
+npm test           # vitest: 233 tests, including the real WASM engine under Node
+npm run lint       # oxlint (see below)
+npm run typecheck  # tsc --noEmit
+npm run e2e        # Playwright smoke tests on the production build (chess-site APIs mocked)
+npm run build      # tsc + vite build -> dist/ (static; any host works; includes the service worker)
 ```
 
 ## Layout
@@ -37,6 +40,8 @@ src/stats/     engine-free history stats
 src/engine/    UCI client, per-move review, cross-game patterns, deep re-check
 src/report/    habits, explanations, board, HTML rendering
 src/pipeline.ts  fetch -> cache (IndexedDB) -> stats -> review
+src/store.ts     IndexedDB v2: 'kv' (games, summaries, training) + 'reviews' (one engine review per game)
+src/players.ts   recent players, background-refresh window
 public/engine/   stockfish-19-lite-single.{js,wasm} (copied from the `stockfish` npm package)
 reference/       the Python prototype the TS port was checked against
 ```
@@ -56,6 +61,35 @@ Python prototype's output (`reference/*.json`) on a real account's games. The fi
 `tests/fixtures/golden/`, which is gitignored (it's one player's full history). Without the
 fixtures these tests skip.
 
+## Deploy
+
+Static site; `vercel.json` sets the build, long-lived caching for `/assets`, `/engine`, `/puzzles`, `/cm`,
+`/fonts`, no-cache for the service worker, security headers and a Content Security Policy. The e2e suite runs
+the app under that exact policy (`npm run e2e`), so a CSP change that breaks the engine fails CI.
+
+Build settings (`.env`, all public, all optional; set real values in the host's environment):
+- `VITE_SITE_URL`: public address, for absolute link-preview images.
+- `VITE_SENTRY_DSN`: turns on error reports (usernames, game ids, headers and query strings scrubbed; `src/observe.ts`).
+- `VITE_PLAUSIBLE_SCRIPT`: Plausible's site-specific script URL; turns on cookieless page counts (hash routing, scrubbed URLs).
+The privacy page states what the running build sends, from the same flags.
+
+Installable and offline (vite-plugin-pwa): shell, fonts, board art, opening book and Stockfish are precached;
+puzzle shards are cached on first use. Icons: `npm run icons` regenerates them from `public/favicon.svg`.
+
+## Lint
+
+ESLint's TypeScript rules (typescript-eslint) don't support TypeScript 7 yet, so linting uses **oxlint**, which
+parses TypeScript itself. `.oxlintrc.json`: correctness rules are errors, suspicious ones warnings. Turned off on
+purpose: `no-array-sort` (every sort is on a freshly built array), `consistent-function-scoping` (style),
+`no-unassigned-import` (CSS and font imports), `prefer-add-event-listener` and
+`require-post-message-target-origin` (Web Worker messaging), `no-underscore-dangle` (a test hook).
+
+## Caching
+
+- A returning visitor goes straight to their last report from the browser cache; the start screen lists saved players with Continue / Remove.
+- Games older than 10 minutes are topped up in the background (only games since the last fetch), with a toast when new ones arrive.
+- Each game's engine review and each depth-18 re-check is stored on its own, so one new game costs one engine run, not fifty.
+
 ## Known limits (v0)
 
 - Lichess sends anonymous exports at about 20 games/second, so the first Lichess load takes only
@@ -71,3 +105,6 @@ fixtures these tests skip.
   (`COPYING.txt`, `NOTICE.txt`). It runs as a separate worker file, but check the GPL terms
   before selling the app.
 - cm-chessboard is MIT (`public/cm/LICENSE`). Lichess puzzles and chess-openings data are CC0.
+- Pieces: the Standard set (Cburnett / Rfc1394, Wikimedia Commons), CC BY-SA 3.0, credited on the About page.
+  Staunty was removed because its licence (CC BY-NC-SA 4.0) doesn't allow commercial use; any new set must allow it.
+- Fonts (Archivo, Atkinson Hyperlegible Next, JetBrains Mono, DSEG7) are OFL-1.1. Credits are on the About page.

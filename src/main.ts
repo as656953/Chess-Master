@@ -1,14 +1,30 @@
+import '@fontsource-variable/archivo/standard.css';
+import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
+import '@fontsource-variable/jetbrains-mono/wght.css';
 import './styles.css';
+import './report/report.css';
+import './review/review.css';
+import './train/feedback.css';
 import type { Game, Source } from './types';
-import { deepReview, history, loadGames, pickForReview, LICHESS_MAX, type Review } from './pipeline';
-import { renderReport, reviewProgressHtml, header } from './report/render';
-import { renderTrain, ensureDeck } from './train/view';
+import { deepReview, history, loadGames, pickForReview, recentPlayers, rememberPlayer, forgetPlayer, LICHESS_MAX, type Loaded, type Review } from './pipeline';
+import { isStale, timeAgo, type PlayerEntry } from './players';
+import { renderReport, reviewProgressHtml, header, SITE_NAME } from './report/render';
+import { renderTrain, ensureDeck, refreshDueBadge } from './train/view';
 import { leaveTrain } from './train/drills';
+import { leaveViewer, renderViewer } from './review/viewer';
+import { renderGames } from './review/games-view';
+import { parseGamesRoute } from './review/route';
+import { applyBoardPrefs, bindSettings } from './review/settings';
 import { boardHtml } from './report/board';
 import { createBrowserEngine } from './engine/browser';
 import type { UciEngine } from './engine/uci';
 import { UserNotFoundError, SiteError, checkUsername } from './ingest/common';
-import { esc } from './report/format';
+import { esc, int } from './report/format';
+import { parseTrainRoute } from './report/actions';
+import { pageFor, renderPage, type PageId } from './pages';
+import { initObservability } from './observe';
+import { cardLines, parseShareHash, shareReport } from './report/share';
+import { pickHabits, headline } from './report/habits';
 
 const app = document.getElementById('app') as HTMLElement;
 let engine: UciEngine | null = null;
@@ -18,7 +34,29 @@ let current: { site: Source; name: string; games: Game[]; review: Review | null 
 
 const getEngine = () => (engine ??= createBrowserEngine());
 
+/** About / Privacy, over whatever was on screen; "Back" returns to it. */
+function showPage(id: PageId) {
+  leaveTrain();
+  leaveViewer();
+  gamesShown = '';
+  app.innerHTML = `<main>${renderPage(id)}</main>`;
+  window.scrollTo({ top: 0 });
+  app.querySelector('[data-back]')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (current) { history_replace('report'); show(current.site, current.name, current.games, current.review); } else landing();
+  });
+}
+
 window.addEventListener('hashchange', () => {
+  const page = pageFor(location.hash);
+  if (page) { showPage(page); return; }
+  const shared = parseShareHash(location.hash);
+  if (shared) {
+    history_replace('report');
+    writePrefs(shared);
+    void start(shared.site, shared.name, false);
+    return;
+  }
   if (current) show(current.site, current.name, current.games, current.review);
 });
 
@@ -26,6 +64,7 @@ const DEMO_FEN = 'r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P4/2PBPN2/PP1N1PPP/R1BQ1RK1 w - 
 
 function landing(error = '') {
   leaveTrain();
+  leaveViewer();
   current = null;
   stopEngine();
   if (location.hash) history_replace('');
@@ -44,6 +83,7 @@ function landing(error = '') {
         <div class="row"><input id="username" name="username" autocomplete="username" spellcheck="false" autocapitalize="off" required placeholder="Your username" value="${esc(last.name)}"><button type="submit">Analyze my games</button></div>
         <p class="err" role="alert">${esc(error)}</p>
       </form>
+      <div id="recent" class="recent"></div>
       <p class="small mut">Free. No sign-up. Your games are public on chess.com and Lichess; nothing is stored anywhere but this browser.</p>
     </div>
     <div class="demo">${boardHtml(DEMO_FEN, 'white', { played: ['d2', 'f1'], best: ['e3', 'e4'] }, 'Example position')}</div>
@@ -60,28 +100,77 @@ function landing(error = '') {
       (form.querySelector('.err') as HTMLElement).textContent = (err as Error).message;
       return;
     }
-    writePrefs({ site, name });
-    void start(site, name, false);
+    open(site, name);
   });
   (document.getElementById('username') as HTMLInputElement).focus();
+  void fillRecent(last);
+}
+
+/** Open a player chosen on the start screen. */
+function open(site: Source, name: string) {
+  writePrefs({ site, name });
+  setPicking(false);
+  void start(site, name, false);
+}
+
+/** "Continue" cards for players already saved in this browser. */
+async function fillRecent(last: Prefs) {
+  const list = (await recentPlayers(last)).filter((p) => validName(p.name));
+  const slot = document.getElementById('recent');
+  if (!slot?.isConnected || !list.length) return;
+  slot.innerHTML = `<h2 class="recent-h">Continue where you left off</h2>
+    <ul class="players">${list.map((p, i) => playerCard(p, i)).join('')}</ul>`;
+  slot.querySelectorAll<HTMLButtonElement>('[data-open]').forEach((b) => b.addEventListener('click', () => {
+    const p = list[Number(b.dataset.open)];
+    open(p.site, p.name);
+  }));
+  slot.querySelectorAll<HTMLButtonElement>('[data-rm]').forEach((b) => b.addEventListener('click', async () => {
+    const p = list[Number(b.dataset.rm)];
+    if (!confirm(`Remove ${p.name} from this browser? Their saved games, review and training progress will be deleted.`)) return;
+    await forgetPlayer(p.site, p.name);
+    if (readPrefs().name.toLowerCase() === p.name.toLowerCase()) writePrefs({ site: p.site, name: '' });
+    slot.innerHTML = '';
+    void fillRecent(readPrefs());
+  }));
+}
+
+function playerCard(p: PlayerEntry, i: number): string {
+  return `<li class="player">
+    <button type="button" class="player-open" data-open="${i}">
+      <strong>${esc(p.name)}</strong>
+      <span class="small mut">${SITE_NAME[p.site]} · ${int(p.games)} games · updated ${timeAgo(p.fetchedAt)}</span>
+    </button>
+    <button type="button" class="ghost player-rm" data-rm="${i}" aria-label="Remove ${esc(p.name)} and their saved data">Remove</button>
+  </li>`;
+}
+
+function validName(name: string): boolean {
+  try { checkUsername(name); return true; } catch { return false; }
 }
 
 function loading(name: string, site: Source) {
+  const siteName = site === 'lichess' ? 'Lichess' : 'chess.com';
   app.innerHTML = `<main class="band"><div class="wrap narrow">
-    <h2>Reading ${esc(name)}'s games from ${site === 'lichess' ? 'Lichess' : 'chess.com'}…</h2>
+    <h2>Reading ${esc(name)}'s games from ${siteName}</h2>
+    <ol class="steps" data-phase="fetch">
+      <li data-step="fetch"><span class="step-dot" aria-hidden="true"></span><span><strong>Download your games</strong><span class="small mut">${site === 'lichess' ? 'Lichess sends about 20 games a second, so a first visit takes up to a minute.' : 'Month by month, straight from chess.com. Usually under 15 seconds.'}</span></span></li>
+      <li><span class="step-dot" aria-hidden="true"></span><span><strong>Find the habits costing you points</strong><span class="small mut">Clock, openings and streaks, from your whole history.</span></span></li>
+      <li><span class="step-dot" aria-hidden="true"></span><span><strong>Check recent games with Stockfish</strong><span class="small mut">Runs in this browser while you read your report.</span></span></li>
+    </ol>
     <div class="progress" role="status" aria-live="polite"><div class="track"><i id="fetch-bar" style="width:3%"></i></div>
     <p class="small mut" id="fetch-text">Looking up player</p></div>
+    <p class="small mut">Next time this is instant: your games are saved in this browser, and only new ones are downloaded.</p>
     <button type="button" class="ghost" id="cancel">Cancel</button>
   </div></main>`;
-  document.getElementById('cancel')?.addEventListener('click', () => landing());
+  document.getElementById('cancel')?.addEventListener('click', () => { setPicking(true); landing(); });
 }
 
 async function start(site: Source, name: string, refresh: boolean) {
   const id = ++runId;
   loading(name, site);
-  let games: Game[];
+  let loaded: Loaded;
   try {
-    games = await loadGames(site, name, {
+    loaded = await loadGames(site, name, {
       refresh,
       onProgress: (p) => {
         if (id !== runId) return;
@@ -100,12 +189,20 @@ async function start(site: Source, name: string, refresh: boolean) {
     return;
   }
   if (id !== runId) return;
-  if (!games.length) {
+  if (!loaded.games.length) {
     landing(`No finished standard games found for ${name}.`);
     return;
   }
+  void rememberPlayer(site, name, loaded);
+  show(site, name, loaded.games, null);
+  await runReview(id, site, name, loaded.games);
+  // shown from this browser's cache: now quietly ask the site for anything played since
+  if (id === runId && loaded.fromCache && isStale(loaded.fetchedAt)) await topUp(id, site, name, loaded.games.length);
+}
+
+/** Deep review (incremental: only games not reviewed before go to the engine), then the Train deck. */
+async function runReview(id: number, site: Source, name: string, games: Game[]) {
   const h = history(games);
-  show(site, name, games, null);
   const pick = pickForReview(games, h);
   if (!pick.length) {
     const slot = document.getElementById('review-slot');
@@ -118,6 +215,7 @@ async function start(site: Source, name: string, refresh: boolean) {
       const el = document.getElementById('review-progress');
       if (!el) return;
       const { pct, text } = reviewProgressHtml(p);
+      document.getElementById('review-steps')?.setAttribute('data-phase', p.phase);
       (el.querySelector('i') as HTMLElement).style.width = `${pct}%`;
       (el.querySelector('p') as HTMLElement).textContent = text;
     }, () => id !== runId);
@@ -134,15 +232,84 @@ async function start(site: Source, name: string, refresh: boolean) {
   }
 }
 
+/** Background refresh for a cached player: fetch only new games, re-review only those, then say so. */
+async function topUp(id: number, site: Source, name: string, before: number) {
+  let loaded: Loaded;
+  try {
+    loaded = await loadGames(site, name, { refresh: true, onProgress: () => {} });
+  } catch (e) {
+    console.warn('Background refresh failed; showing saved games', e);
+    return;
+  }
+  if (id !== runId) return;
+  void rememberPlayer(site, name, loaded);
+  const added = loaded.games.length - before;
+  if (added <= 0) return;
+  if (current) current = { ...current, games: loaded.games };
+  toast(`${int(added)} new ${added === 1 ? 'game' : 'games'} since your last visit. Updating your report…`);
+  await runReview(id, site, name, loaded.games);
+  if (id === runId) toast('Report updated with your latest games.');
+}
+
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+
+function toast(msg: string) {
+  let el = document.getElementById('toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'toast';
+    el.className = 'toast';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    document.body.append(el);
+  }
+  el.textContent = msg;
+  el.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('on'), 6000);
+}
+
+/** Which Games view is on screen ('list' or a game id), so a background re-render can leave it alone. */
+let gamesShown = '';
+
 function show(site: Source, name: string, games: Game[], review: Review | null) {
-  const sameView = current?.site === site && current?.name === name && location.hash === '#train';
+  const onTrain = location.hash === '#train' || location.hash.startsWith('#train/');
+  const route = parseTrainRoute(location.hash);
+  const gamesRoute = parseGamesRoute(location.hash);
+  const samePlayer = current?.site === site && current?.name === name;
+  const sameView = samePlayer && onTrain;
   current = { site, name, games, review };
   const h = history(games);
   const id = runId;
-  if (location.hash === '#train') {
-    // don't interrupt a drill in progress when the review finishes in the background
-    if (sameView && document.querySelector('.drill')) return;
+  if (gamesRoute) {
+    // a review finishing in the background mustn't yank someone out of the game they're stepping through;
+    // navigating to another game or to the list (a different key) always renders
+    const key = gamesRoute.view === 'list' ? 'list' : gamesRoute.id;
+    if (samePlayer && key === gamesShown && document.querySelector('.vw-main, .drill, .glist')) return;
+    gamesShown = key;
     leaveTrain();
+    leaveViewer();
+    app.innerHTML = `<main>${header({ site, name, h }, 'games')}<div id="games-root"></div></main>`;
+    bindHeader(site, name);
+    const gctx = {
+      site, name, h, games,
+      get review() { return current?.name === name ? current.review : review; },
+      engine: getEngine, root: document.getElementById('games-root') as HTMLElement,
+      isCurrent: () => id === runId && location.hash.startsWith('#games') && current?.name === name,
+    };
+    const game = gamesRoute.view === 'game' ? games.find((g) => g.id === gamesRoute.id) : undefined;
+    if (game && gamesRoute.view === 'game') void renderViewer(gctx, game, gamesRoute.ply, () => { location.hash = '#games'; });
+    else void renderGames(gctx);
+    return;
+  }
+  if (onTrain) {
+    // a habit's deep link runs once: the address goes back to #train, so a reload shows Train home
+    if (route) window.history.replaceState(null, '', '#train');
+    // don't interrupt a drill in progress when the review finishes in the background
+    if (!route && sameView && document.querySelector('.drill')) return;
+    leaveTrain();
+    leaveViewer();
+    gamesShown = '';
     app.innerHTML = `<main>${header({ site, name, h }, 'train')}<div id="train-root"></div></main>`;
     bindHeader(site, name);
     void renderTrain({
@@ -150,20 +317,70 @@ function show(site: Source, name: string, games: Game[], review: Review | null) 
       get review() { return current?.name === name ? current.review : review; },
       engine: getEngine, root: document.getElementById('train-root') as HTMLElement,
       isCurrent: () => id === runId && location.hash === '#train' && current?.name === name,
-    });
+    }, route);
     return;
   }
   leaveTrain(); // leaving Train mid-drill: destroy its board / sparring engine
+  leaveViewer();
+  gamesShown = '';
   const scrollY = window.scrollY;
   app.innerHTML = `<main>${renderReport({ site, name, h, review })}</main>`;
   if (review) window.scrollTo({ top: scrollY });
   bindHeader(site, name);
   bindSignup();
+  bindJumps();
+  bindShare(site, name, h, review);
+}
+
+/** The report's Share button: a card image in the report's look, plus a link that opens this report. */
+function bindShare(site: Source, name: string, h: ReturnType<typeof history>, review: Review | null) {
+  const btn = document.getElementById('share') as HTMLButtonElement | null;
+  btn?.addEventListener('click', async () => {
+    const tt = h.timeTrouble[h.mainTimeClass];
+    const clock = tt && tt.hitUnder10s >= 10;
+    const habits = pickHabits(h, review?.patterns ?? null, 3, review?.think ?? null);
+    btn.disabled = true;
+    try {
+      const msg = await shareReport(cardLines({
+        name, site, timeClass: h.mainTimeClass, games: clock ? tt.games : h.total, headline: headline(habits),
+        low: clock ? tt.scoreWhenLow : null, notLow: clock ? tt.scoreWhenNot : null,
+      }), site, name);
+      if (msg) toast(msg);
+    } catch (e) {
+      console.error('Sharing failed', e);
+      toast('Couldn’t make the card in this browser. You can still copy the address bar link.');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+}
+
+/** In-page links ("See all fixes") scroll instead of changing the hash, which would re-render the report. */
+function bindJumps() {
+  document.querySelectorAll<HTMLAnchorElement>('a[data-jump]').forEach((a) => a.addEventListener('click', (e) => {
+    const target = document.getElementById(a.dataset.jump ?? '');
+    if (!target) return;
+    e.preventDefault();
+    target.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  }));
 }
 
 function bindHeader(site: Source, name: string) {
+  void refreshDueBadge(site, name).catch((e) => console.warn('Due count unavailable', e));
+  const btn = document.getElementById('settings-btn');
+  const pop = document.getElementById('settings-pop') as HTMLFormElement | null;
+  if (btn && pop) {
+    btn.addEventListener('click', () => { pop.hidden = !pop.hidden; btn.setAttribute('aria-expanded', String(!pop.hidden)); });
+    pop.addEventListener('submit', (e) => e.preventDefault());
+    // new pieces or coordinates: draw the current screen again (colours apply on their own)
+    bindSettings(pop, () => {
+      if (!current || document.querySelector('.drill')) return;
+      gamesShown = ''; // a settings change is a deliberate redraw, not a background refresh
+      show(current.site, current.name, current.games, current.review);
+    });
+  }
   document.getElementById('refresh')?.addEventListener('click', () => void start(site, name, true));
-  document.getElementById('restart')?.addEventListener('click', () => { history_replace(''); landing(); });
+  document.getElementById('restart')?.addEventListener('click', () => { setPicking(true); history_replace(''); landing(); });
 }
 
 function history_replace(hash: string) {
@@ -219,15 +436,44 @@ function saveSignup(email: string) {
   }
 }
 
-// A refresh on #report / #train reopens the last player from the browser cache instead of the start screen.
-const resume = readPrefs();
-if ((location.hash === '#report' || location.hash === '#train') && resume.name) {
-  try {
-    checkUsername(resume.name);
-    void start(resume.site, resume.name, false);
-  } catch {
-    landing();
+/** Set when the user asked for the start screen, so a reload this session doesn't jump back into a report. */
+function setPicking(on: boolean) {
+  try { if (on) sessionStorage.setItem('cc:pick', '1'); else sessionStorage.removeItem('cc:pick'); } catch { /* storage unavailable */ }
+}
+
+function isPicking(): boolean {
+  try { return sessionStorage.getItem('cc:pick') === '1'; } catch { return false; }
+}
+
+/** Returning visitors go straight to their last report, from this browser's cache. */
+async function boot() {
+  const page = pageFor(location.hash);
+  if (page) { showPage(page); return; }
+  // a shared report link opens that player's report (their games are public)
+  const shared = parseShareHash(location.hash);
+  if (shared) {
+    history_replace('report');
+    writePrefs(shared);
+    setPicking(false);
+    void start(shared.site, shared.name, false);
+    return;
   }
-} else {
+  const last = readPrefs();
+  if ((location.hash === '#report' || location.hash.startsWith('#train') || location.hash.startsWith('#games')) && validName(last.name)) {
+    void start(last.site, last.name, false);
+    return;
+  }
+  if (!isPicking()) {
+    const p = (await recentPlayers(last)).find((x) => validName(x.name));
+    if (p) {
+      writePrefs({ site: p.site, name: p.name });
+      void start(p.site, p.name, false);
+      return;
+    }
+  }
   landing();
 }
+
+applyBoardPrefs();
+initObservability();
+void boot();

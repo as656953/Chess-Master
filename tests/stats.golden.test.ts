@@ -3,7 +3,7 @@
  * prototype (reference/history_stats.py -> reference/history.json) produced on the
  * same 3,202 chess.com games. The archive fixture is local-only (gitignored).
  */
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fromChesscom } from '../src/ingest/normalize';
 import { buildHistory } from '../src/stats/history';
@@ -26,7 +26,9 @@ function loadGames(): Game[] {
 }
 
 describe.runIf(hasFixture)('history stats match the Python prototype', () => {
-  const h = buildHistory(loadGames());
+  // loaded in beforeAll: a skipped describe still runs its body to collect tests, so no file reads up here
+  let h!: ReturnType<typeof buildHistory>;
+  beforeAll(() => { h = buildHistory(loadGames()); });
 
   it('counts the same games', () => {
     expect(h.total).toBe(expected.total);
