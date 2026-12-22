@@ -10,6 +10,7 @@ import { esc, int } from './format';
 
 const pct = (x: number) => `${Math.round(x)}%`;
 const FLAG = '<svg class="flag" viewBox="0 0 18 22" aria-hidden="true"><path d="M2 1v20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M3 2h12l-3 4 3 4H3z" fill="currentColor"/></svg>';
+const SHARE_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>';
 const CLOCK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg>';
 
 /** One side of the clock: digits on LCD glass, with the unlit "8"s faintly behind them. */
@@ -80,6 +81,7 @@ export function poster(h: History, habits: readonly Habit[], reviewed: boolean):
       <div class="cta-row">
         <a class="btn big" href="${esc(cta.href)}">${top?.id === 'clock' ? CLOCK_ICON : ''}${esc(cta.label)}</a>
         <a class="link" href="#fix" data-jump="fix">${habits.length > 1 ? `See all ${habits.length} fixes` : 'See the plan'}</a>
+        <button type="button" class="ghost share-btn" id="share">${SHARE_ICON}Share</button>
       </div>
       <p class="evidence">${evidence}${reviewed ? '' : ' Stockfish is still checking your recent games; more habits may appear below.'}</p>
     </div>

@@ -21,6 +21,10 @@ import type { UciEngine } from './engine/uci';
 import { UserNotFoundError, SiteError, checkUsername } from './ingest/common';
 import { esc, int } from './report/format';
 import { parseTrainRoute } from './report/actions';
+import { pageFor, renderPage, type PageId } from './pages';
+import { initObservability } from './observe';
+import { cardLines, parseShareHash, shareReport } from './report/share';
+import { pickHabits, headline } from './report/habits';
 
 const app = document.getElementById('app') as HTMLElement;
 let engine: UciEngine | null = null;
@@ -30,7 +34,29 @@ let current: { site: Source; name: string; games: Game[]; review: Review | null 
 
 const getEngine = () => (engine ??= createBrowserEngine());
 
+/** About / Privacy, over whatever was on screen; "Back" returns to it. */
+function showPage(id: PageId) {
+  leaveTrain();
+  leaveViewer();
+  gamesShown = '';
+  app.innerHTML = `<main>${renderPage(id)}</main>`;
+  window.scrollTo({ top: 0 });
+  app.querySelector('[data-back]')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (current) { history_replace('report'); show(current.site, current.name, current.games, current.review); } else landing();
+  });
+}
+
 window.addEventListener('hashchange', () => {
+  const page = pageFor(location.hash);
+  if (page) { showPage(page); return; }
+  const shared = parseShareHash(location.hash);
+  if (shared) {
+    history_replace('report');
+    writePrefs(shared);
+    void start(shared.site, shared.name, false);
+    return;
+  }
   if (current) show(current.site, current.name, current.games, current.review);
 });
 
@@ -303,6 +329,30 @@ function show(site: Source, name: string, games: Game[], review: Review | null) 
   bindHeader(site, name);
   bindSignup();
   bindJumps();
+  bindShare(site, name, h, review);
+}
+
+/** The report's Share button: a card image in the report's look, plus a link that opens this report. */
+function bindShare(site: Source, name: string, h: ReturnType<typeof history>, review: Review | null) {
+  const btn = document.getElementById('share') as HTMLButtonElement | null;
+  btn?.addEventListener('click', async () => {
+    const tt = h.timeTrouble[h.mainTimeClass];
+    const clock = tt && tt.hitUnder10s >= 10;
+    const habits = pickHabits(h, review?.patterns ?? null, 3, review?.think ?? null);
+    btn.disabled = true;
+    try {
+      const msg = await shareReport(cardLines({
+        name, site, timeClass: h.mainTimeClass, games: clock ? tt.games : h.total, headline: headline(habits),
+        low: clock ? tt.scoreWhenLow : null, notLow: clock ? tt.scoreWhenNot : null,
+      }), site, name);
+      if (msg) toast(msg);
+    } catch (e) {
+      console.error('Sharing failed', e);
+      toast('Couldn’t make the card in this browser. You can still copy the address bar link.');
+    } finally {
+      btn.disabled = false;
+    }
+  });
 }
 
 /** In-page links ("See all fixes") scroll instead of changing the hash, which would re-render the report. */
@@ -397,6 +447,17 @@ function isPicking(): boolean {
 
 /** Returning visitors go straight to their last report, from this browser's cache. */
 async function boot() {
+  const page = pageFor(location.hash);
+  if (page) { showPage(page); return; }
+  // a shared report link opens that player's report (their games are public)
+  const shared = parseShareHash(location.hash);
+  if (shared) {
+    history_replace('report');
+    writePrefs(shared);
+    setPicking(false);
+    void start(shared.site, shared.name, false);
+    return;
+  }
   const last = readPrefs();
   if ((location.hash === '#report' || location.hash.startsWith('#train') || location.hash.startsWith('#games')) && validName(last.name)) {
     void start(last.site, last.name, false);
@@ -414,4 +475,5 @@ async function boot() {
 }
 
 applyBoardPrefs();
+initObservability();
 void boot();

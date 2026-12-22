@@ -61,3 +61,25 @@ test('works offline once loaded: reload with no network opens the saved player',
   expect(await page.evaluate(() => navigator.onLine)).toBe(false);
   await context.setOffline(false);
 });
+
+test('runs under the production security policy (vercel.json) with no violations', async ({ page }) => {
+  const vercel = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8')) as { headers: { source: string; headers: { key: string; value: string }[] }[] };
+  const csp = vercel.headers.flatMap((h) => h.headers).find((h) => h.key === 'Content-Security-Policy')!.value;
+  // add the header to every same-origin response, as Vercel would (documents and the engine worker)
+  await page.route('http://localhost:4173/**', async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, headers: { ...res.headers(), 'content-security-policy': csp } });
+  });
+  const violations: string[] = [];
+  page.on('console', (m) => { if (/Content Security Policy|Refused to/i.test(m.text())) violations.push(m.text()); });
+  await page.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', (e) => console.error(`Refused to load ${e.blockedURI} (${e.violatedDirective})`));
+  });
+  await openPlayer(page);
+  // the deep review runs Stockfish in its worker: wait until it has produced the moments section or finished
+  await expect(page.locator('#review-progress')).toHaveCount(0, { timeout: 90_000 });
+  await page.locator('a.tab[href="#train"]').click();
+  await page.locator('#start-puzzles').click();
+  await expect(page.locator('.drill .play-board [data-square]').first()).toBeVisible({ timeout: 30_000 });
+  expect(violations).toEqual([]);
+});

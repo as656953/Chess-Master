@@ -410,3 +410,13 @@ button.ghost kbd { background: rgba(255, 255, 255, .12); }
   .topbar .tabs { grid-area: tabs; justify-self: stretch; display: grid; grid-template-columns: repeat(3, 1fr); }
   .topbar .tab { justify-content: center; padding: 0 8px; }
 }
+
+/* ---------- footer, About, Privacy ---------- */
+.site-foot { border-top: 1px solid var(--line); padding: 18px max(5vw, 16px) 28px; font-size: 14px; color: var(--dim); }
+.site-foot .wrap { display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: center; }
+.site-foot a { color: var(--mut); display: inline-flex; align-items: center; min-height: 44px; }
+.page h2 { margin-top: 32px; }
+.page .link { min-height: 44px; }
+.faq dt { font-weight: 800; margin-top: 18px; }
+.faq dd { margin: 6px 0 0; color: var(--mut); max-width: 64ch; }
+.credits, .page ul { padding-left: 20px; display: grid; gap: 10px; max-width: 70ch; }

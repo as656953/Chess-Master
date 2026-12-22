@@ -29,3 +29,5 @@ tests/fixtures/golden/
 .playwright-mcp/
 test-results/
 playwright-report/
+.env.local
+.env.*.local

@@ -143,3 +143,4 @@
 @media (prefers-reduced-motion: reduce) { .sk-board, .sk-head, .sk-lines i, .step-dot { animation: none !important; } }
 .steps[data-phase="fetch"] li[data-step="fetch"] { color: var(--ink); }
 .steps[data-phase="fetch"] li[data-step="fetch"] .step-dot { border-color: var(--acc-hi); box-shadow: 0 0 0 3px rgba(149, 199, 96, .25); animation: pulse 1.4s ease-in-out infinite; }
+.share-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-bottom: 0; }
