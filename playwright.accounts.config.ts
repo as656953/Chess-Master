@@ -7,6 +7,8 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: 'e2e',
   testMatch: 'accounts.spec.ts',
+  // its own artifacts folder, so it never clears the main suite's (they share test-results/ otherwise)
+  outputDir: 'test-results-accounts',
   timeout: 120_000,
   workers: 1,
   reporter: 'list',

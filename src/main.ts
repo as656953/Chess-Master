@@ -356,7 +356,6 @@ function show(site: Source, name: string, games: Game[], review: Review | null) 
   app.innerHTML = `<main>${renderReport({ site, name, h, review })}</main>`;
   if (review) window.scrollTo({ top: scrollY });
   bindHeader(site, name);
-  bindSignup();
   bindJumps();
   bindShare(site, name, h, review);
 }
@@ -419,23 +418,6 @@ function history_replace(hash: string) {
   window.history.replaceState(null, '', hash ? `#${hash}` : location.pathname);
 }
 
-function bindSignup() {
-  const form = document.getElementById('signup') as HTMLFormElement | null;
-  form?.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const input = document.getElementById('email') as HTMLInputElement;
-    const msg = document.getElementById('signup-msg') as HTMLElement;
-    const email = input.value.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      msg.textContent = 'That email doesn’t look right.';
-      return;
-    }
-    saveSignup(email);
-    msg.textContent = 'Saved on this device. (Preview build: sign-ups are not sent anywhere yet.)';
-    form.reset();
-  });
-}
-
 function stopEngine() {
   runId++;
   engine?.terminate();
@@ -455,17 +437,6 @@ function readPrefs(): Prefs {
 
 function writePrefs(p: Prefs) {
   try { localStorage.setItem('cc:last', JSON.stringify(p)); } catch { /* private mode: nothing to remember */ }
-}
-
-/** Integration point for the real sign-up endpoint (chosen at deploy time). */
-function saveSignup(email: string) {
-  try {
-    const list: string[] = JSON.parse(localStorage.getItem('cc:signups') ?? '[]');
-    if (!list.includes(email)) list.push(email);
-    localStorage.setItem('cc:signups', JSON.stringify(list));
-  } catch (e) {
-    console.warn('Could not save sign-up locally', e);
-  }
 }
 
 /** Set when the user asked for the start screen, so a reload this session doesn't jump back into a report. */

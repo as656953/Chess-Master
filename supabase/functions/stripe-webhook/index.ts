@@ -1,7 +1,9 @@
 /**
  * Stripe → entitlements. Every request is verified against the webhook signing secret before anything else.
- * Subscription events carry all we need (status, period, interval, and our user id in metadata), so this never
- * calls Stripe back. Events older than the last one applied are ignored, so late deliveries can't undo newer state.
+ * With STRIPE_SECRET_KEY set (production), the subscription is re-read from Stripe, so whatever order events
+ * arrive in, the row ends on Stripe's current state. Without it (local tests), the event's own copy is used and
+ * only strictly older events are skipped: Stripe's `created` is in whole seconds, so two events in the same
+ * second (created as incomplete, then updated to active) must both apply.
  */
 import { withSupabase } from 'npm:@supabase/server@1';
 import Stripe from 'npm:stripe@^22';
@@ -9,8 +11,9 @@ import { entitlementFromSubscription, type SubscriptionLike } from '../_shared/e
 import { env, fail, internal, json, UUID } from '../_shared/http.ts';
 
 const HANDLED = new Set(['customer.subscription.created', 'customer.subscription.updated', 'customer.subscription.deleted']);
-// only the webhook helpers are used: no API calls are made with this key
-const stripe = new Stripe(env('STRIPE_SECRET_KEY') ?? 'sk_test_webhook_only');
+const SECRET_KEY = env('STRIPE_SECRET_KEY');
+// without a key only the signature helpers are used; with one, subscriptions are re-read from Stripe
+const stripe = new Stripe(SECRET_KEY ?? 'sk_test_webhook_only');
 const crypto = Stripe.createSubtleCryptoProvider();
 
 export default {
@@ -29,7 +32,11 @@ export default {
     if (!HANDLED.has(event.type)) return json({ received: true, ignored: event.type });
 
     try {
-      const sub = event.data.object as unknown as SubscriptionLike & { metadata?: Record<string, string> };
+      const fromEvent = event.data.object as unknown as SubscriptionLike & { metadata?: Record<string, string> };
+      // the current state from Stripe beats the event's snapshot, which can arrive out of order
+      const sub = SECRET_KEY
+        ? (await stripe.subscriptions.retrieve(fromEvent.id)) as unknown as SubscriptionLike & { metadata?: Record<string, string> }
+        : fromEvent;
       const row = entitlementFromSubscription(sub);
       const eventAt = new Date(event.created * 1000).toISOString();
 
@@ -46,7 +53,8 @@ export default {
 
       const { data: current, error: readErr } = await ctx.supabaseAdmin.from('entitlements').select('stripe_event_at').eq('user_id', userId).maybeSingle();
       if (readErr) return internal('webhook:read', readErr);
-      if (current?.stripe_event_at && new Date(current.stripe_event_at) >= new Date(eventAt)) {
+      // a fresh read from Stripe is always current; an event's own snapshot is skipped only if strictly older
+      if (!SECRET_KEY && current?.stripe_event_at && new Date(current.stripe_event_at) > new Date(eventAt)) {
         return json({ received: true, stale: true });
       }
       const { error } = await ctx.supabaseAdmin.from('entitlements').upsert(

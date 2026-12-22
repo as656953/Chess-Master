@@ -32,3 +32,4 @@ playwright-report/
 .env.local
 .env.*.local
 dist-accounts/
+test-results-accounts/

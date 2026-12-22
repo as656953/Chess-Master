@@ -27,6 +27,8 @@ test('first visit: username → report → Train → a puzzle on the board', asy
   await expect(page.locator('.who')).toContainText('6 games');
   // the free build has no accounts: no sign-in anywhere, no requests to an account server
   await expect(page.locator('#acct-btn')).toHaveCount(0);
+  // ...and no email form that would send nowhere
+  await expect(page.locator('.signup')).toHaveCount(0);
   await expect(page.locator('.poster .btn')).toBeVisible();
 
   await page.locator('a.tab[href="#train"]').click();

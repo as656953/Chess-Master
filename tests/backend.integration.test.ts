@@ -79,6 +79,16 @@ describe.runIf(run)('backend (local Supabase)', () => {
     expect((await syncAs(user)).ok).toBe(false);
   });
 
+  it('two events in the same second (created, then updated to active) end on Pro', async () => {
+    const u = await newUser();
+    const t = Math.floor(Date.now() / 1000) + 60;
+    await webhook(subEvent('customer.subscription.created', u.id, 'incomplete', t, `cus_s${u.id.slice(0, 6)}`));
+    expect(await entitlement(u.id)).toEqual({ plan: 'pro', status: 'incomplete' });
+    const res = await webhook(subEvent('customer.subscription.updated', u.id, 'active', t, `cus_s${u.id.slice(0, 6)}`));
+    expect(await res.json()).not.toMatchObject({ stale: true });
+    expect(await entitlement(u.id)).toEqual({ plan: 'pro', status: 'active' });
+  });
+
   it('checkout needs a signed-in user, and says so plainly when payments are off', async () => {
     const anon = await fetch(`${URL_}/functions/v1/create-checkout`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"interval":"month"}' });
     expect(anon.status).toBe(401);

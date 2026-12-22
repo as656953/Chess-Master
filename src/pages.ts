@@ -52,7 +52,6 @@ function privacy(): string {
     <p>Your browser asks chess.com or Lichess for that player’s public games, directly. The app has no server of its own in between, so we never see the username or the games.</p>
     <h2>What is stored, and where</h2>
     <p>Games, the Stockfish review, your training progress and your settings are saved in this browser (IndexedDB and local storage) so your next visit is instant. Nothing is sent anywhere else. Remove a player from the start screen to delete everything saved for them, or clear this site’s data in your browser.</p>
-    <p>The email form on the report is a preview: an address you type is kept in this browser only and is not sent anywhere.</p>
     <h2>What leaves your browser</h2>
     <ul>
       <li>Requests to chess.com or Lichess for public games, and to the Lichess tablebase when you play an endgame drill.</li>

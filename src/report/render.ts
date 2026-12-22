@@ -1,7 +1,7 @@
 import type { Source } from '../types';
 import type { History } from '../stats/history';
 import { LICHESS_MAX, type Review, type ReviewProgress } from '../pipeline';
-import { ACCOUNTS, currentLimits } from '../account/session';
+import { ACCOUNTS, currentAccount, currentLimits } from '../account/session';
 import { CLOCK_BUCKETS } from '../engine/patterns';
 import { pickHabits } from './habits';
 import { poster } from './poster';
@@ -171,14 +171,12 @@ function openings(h: History): string {
   </div></section>`;
 }
 
+/** Weekly email is a Pro feature: offered only when accounts are on, and never as a form that goes nowhere. */
 function signup(): string {
+  if (!ACCOUNTS || currentAccount().pro) return '';
   return `<section class="band alt"><div class="wrap signup">
     <h2>Want this every week?</h2>
-    <p>A short weekly report: whether you kept your clock rule, the moments that mattered, next week's drills.</p>
-    <form id="signup" novalidate>
-      <label for="email">Email</label>
-      <div class="row"><input id="email" name="email" type="email" autocomplete="email" required placeholder="you@example.com"><button type="submit">Notify me</button></div>
-      <p class="small mut" id="signup-msg" role="status" aria-live="polite"></p>
-    </form>
+    <p>Pro sends a short weekly summary: days trained, cards due and your puzzle rating. It also syncs your training across devices.</p>
+    <a class="btn" href="#pricing">See Pro</a>
   </div></section>`;
 }
