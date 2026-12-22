@@ -1,5 +1,6 @@
 /** The "Pause or play?" drill screen (Clock Sense). Positions and scoring live in pause.ts. */
 import { esc } from '../report/format';
+import { play as sound } from './sound';
 import { checkMove } from './answer';
 import { drillLayout, alive, isGone, onLeave, type Dot } from './drills';
 import { pauseReveal, routineLimit, type PausePosition, type PauseResult } from './pause';
@@ -42,12 +43,16 @@ async function playOne(ctx: TrainCtx, p: PausePosition, i: number, n: number, fa
   const face = ui.side.querySelector('#pclock') as HTMLElement;
   const t0 = performance.now();
   let flagged = false;
+  let lastTick = 0;
   let tick: ReturnType<typeof setInterval> | undefined;
   const flag = new Promise<null>((resolve) => {
     tick = setInterval(() => {
       const left = start - (performance.now() - t0) / 1000;
       face.textContent = clockFace(left);
       face.classList.toggle('low', left < 10);
+      // a tick once per second in the last five, like a real clock running low
+      const whole = Math.ceil(left);
+      if (whole <= 5 && whole > 0 && whole !== lastTick) { lastTick = whole; sound('tick'); }
       if (left <= 0) { flagged = true; clearInterval(tick); resolve(null); }
     }, 100);
   });

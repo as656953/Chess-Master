@@ -1,3 +1,4 @@
+import { getVolume, isMuted, play, setMuted, setVolume } from '../train/sound';
 /** Board look, chosen once and used by every board in the app: piece set, square colours, coordinates. */
 
 export interface BoardPrefs {
@@ -62,12 +63,29 @@ export function settingsPanel(): string {
   return `<fieldset class="seg"><legend>Pieces</legend>${opt('pieces', 'staunty', 'Staunty', p.pieces === 'staunty')}${opt('pieces', 'standard', 'Standard', p.pieces === 'standard')}</fieldset>
     <fieldset class="seg"><legend>Board</legend>${(Object.keys(BOARD_THEMES) as BoardPrefs['theme'][]).map((t) =>
       opt('theme', t, `<i class="sw" style="background:linear-gradient(90deg, ${BOARD_THEMES[t][0]} 50%, ${BOARD_THEMES[t][1]} 50%)"></i>${t[0].toUpperCase()}${t.slice(1)}`, p.theme === t)).join('')}</fieldset>
-    <label class="check"><input type="checkbox" name="coords" ${p.coords ? 'checked' : ''}><span>Show coordinates</span></label>`;
+    <label class="check"><input type="checkbox" name="coords" ${p.coords ? 'checked' : ''}><span>Show coordinates</span></label>
+    <fieldset class="seg sound-set"><legend>Sound</legend>
+      <label class="check"><input type="checkbox" name="sound" ${isMuted() ? '' : 'checked'}><span>Board sounds</span></label>
+      <label class="vol"><span>Volume</span><input type="range" name="volume" min="0" max="100" step="5" value="${Math.round(getVolume() * 100)}" aria-label="Volume"></label>
+      <button type="button" class="ghost small-btn" data-sound-test>Test</button>
+    </fieldset>`;
 }
+
+/** Gear icon for the buttons that open this panel. */
+export const GEAR_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
 
 /** Live-apply changes. Colours apply through the tokens; onRedraw runs only when pieces or coordinates change. */
 export function bindSettings(el: HTMLElement, onRedraw: () => void): void {
-  el.addEventListener('change', () => {
+  el.querySelector('[data-sound-test]')?.addEventListener('click', () => play('capture'));
+  // the slider sets the volume as it moves; a soft click on release lets you hear the level
+  el.addEventListener('input', (e) => {
+    const t = e.target as HTMLInputElement;
+    if (t.name === 'volume') setVolume(Number(t.value) / 100);
+  });
+  el.addEventListener('change', (e) => {
+    const t = e.target as HTMLInputElement;
+    if (t.name === 'volume') { play('move'); return; }
+    if (t.name === 'sound') { setMuted(!t.checked); if (t.checked) play('move'); return; }
     const picked = (n: string) => el.querySelector<HTMLInputElement>(`input[name="${n}"]:checked`)?.value;
     const coords = el.querySelector<HTMLInputElement>('input[name="coords"]')?.checked;
     const next = parseBoardPrefs(JSON.stringify({ pieces: picked('pieces'), theme: picked('theme'), coords }));

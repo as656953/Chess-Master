@@ -4,16 +4,17 @@ import '@fontsource-variable/jetbrains-mono/wght.css';
 import './styles.css';
 import './report/report.css';
 import './review/review.css';
+import './train/feedback.css';
 import type { Game, Source } from './types';
 import { deepReview, history, loadGames, pickForReview, recentPlayers, rememberPlayer, forgetPlayer, LICHESS_MAX, type Loaded, type Review } from './pipeline';
 import { isStale, timeAgo, type PlayerEntry } from './players';
 import { renderReport, reviewProgressHtml, header, SITE_NAME } from './report/render';
-import { renderTrain, ensureDeck } from './train/view';
+import { renderTrain, ensureDeck, refreshDueBadge } from './train/view';
 import { leaveTrain } from './train/drills';
 import { leaveViewer, renderViewer } from './review/viewer';
 import { renderGames } from './review/games-view';
 import { parseGamesRoute } from './review/route';
-import { applyBoardPrefs } from './review/settings';
+import { applyBoardPrefs, bindSettings } from './review/settings';
 import { boardHtml } from './report/board';
 import { createBrowserEngine } from './engine/browser';
 import type { UciEngine } from './engine/uci';
@@ -315,6 +316,19 @@ function bindJumps() {
 }
 
 function bindHeader(site: Source, name: string) {
+  void refreshDueBadge(site, name).catch((e) => console.warn('Due count unavailable', e));
+  const btn = document.getElementById('settings-btn');
+  const pop = document.getElementById('settings-pop') as HTMLFormElement | null;
+  if (btn && pop) {
+    btn.addEventListener('click', () => { pop.hidden = !pop.hidden; btn.setAttribute('aria-expanded', String(!pop.hidden)); });
+    pop.addEventListener('submit', (e) => e.preventDefault());
+    // new pieces or coordinates: draw the current screen again (colours apply on their own)
+    bindSettings(pop, () => {
+      if (!current || document.querySelector('.drill')) return;
+      gamesShown = ''; // a settings change is a deliberate redraw, not a background refresh
+      show(current.site, current.name, current.games, current.review);
+    });
+  }
   document.getElementById('refresh')?.addEventListener('click', () => void start(site, name, true));
   document.getElementById('restart')?.addEventListener('click', () => { setPicking(true); history_replace(''); landing(); });
 }

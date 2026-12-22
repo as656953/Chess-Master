@@ -7,6 +7,7 @@ import { poster } from './poster';
 import { fixQueue, plan } from './queue';
 import { habitActions, routeHref, type Action } from './actions';
 import { gameHref } from '../review/route';
+import { settingsPanel, GEAR_ICON } from '../review/settings';
 import { boardHtml } from './board';
 import { explainMoment } from './explain';
 import { esc, int, monthYear, pawns, clockText } from './format';
@@ -47,9 +48,10 @@ export function header({ site, name, h }: Pick<Ctx, 'site' | 'name' | 'h'>, tab:
   const t = (id: Tab, label: string) => `<a href="#${id}" class="tab" ${tab === id ? 'aria-current="page"' : ''}>${label}</a>`;
   return `<header class="band top"><div class="wrap topbar">
     <div class="who"><strong>${esc(name)}</strong> <span class="mut">· ${SITE_NAME[site]} · ${site === 'lichess' && h.total >= LICHESS_MAX ? `last ${int(h.total)}` : int(h.total)} games · ${monthYear(h.first)} – ${monthYear(h.last)}</span></div>
-    <nav class="tabs" aria-label="Sections">${t('report', 'Report')}${t('games', 'Games')}${t('train', 'Train')}</nav>
-    <div class="actions"><button type="button" class="ghost" id="refresh">Refresh<span class="long"> games</span></button><button type="button" class="ghost" id="restart"><span class="long">Another player</span><span class="short">Switch</span></button></div>
-  </div></header>`;
+    <nav class="tabs" aria-label="Sections">${t('report', 'Report')}${t('games', 'Games')}${t('train', 'Train<span class="tab-due" hidden></span>')}</nav>
+    <div class="actions"><button type="button" class="ghost icon-btn" id="settings-btn" aria-label="Settings" aria-expanded="false" aria-controls="settings-pop">${GEAR_ICON}</button><button type="button" class="ghost" id="refresh">Refresh<span class="long"> games</span></button><button type="button" class="ghost" id="restart"><span class="long">Another player</span><span class="short">Switch</span></button></div>
+  </div>
+  <form id="settings-pop" class="wrap keys-box settings settings-pop" hidden aria-label="Settings">${settingsPanel()}</form></header>`;
 }
 
 function figures({ h, review }: Ctx): string {

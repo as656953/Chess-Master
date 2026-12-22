@@ -9,7 +9,8 @@ import { esc } from '../report/format';
 import { boardHtml } from '../report/board';
 import { pickHabits } from '../report/habits';
 import { buildMistakeDeck } from './deck';
-import { dueCards, loadTrain, saveTrain, streak, todayKey, weakThemes, type TrainState } from './state';
+import { addToday, dueCards, loadTrain, saveTrain, streak, todayDone, todayKey, weakThemes, DAILY_GOAL, type TrainState } from './state';
+import { play as playSound } from './sound';
 import { loadThemePool, loadOpeningPuzzles, pickPuzzles, puzzleSide, type Puzzle } from './puzzles';
 import { renderOpenings, renderOpeningStudy, openingTagForFamily } from './openings-view';
 import { runPlayout, ENDGAMES } from './play';
@@ -100,7 +101,10 @@ export async function renderTrain(ctx: TrainCtx, route: TrainRoute | null = null
         <p class="lead">${trainedToday ? 'Come back tomorrow: the cards you missed will be due again.' : 'About 15 minutes: your own mistakes first, then puzzles on the patterns behind them.'}</p>
         <div class="row"><button type="button" id="start-daily" ${deckReady || !canBuild ? '' : 'disabled'}>${trainedToday ? 'Do another session' : 'Start today’s session'}</button></div>
       </div>
-      <div class="streak" aria-label="Training streak"><b>${days}</b><span>${days ? `day${days === 1 ? '' : 's'} in a row` : 'start your streak'}</span></div>
+      <div class="momentum">
+        <div class="streak" aria-label="Training streak: ${days} day${days === 1 ? '' : 's'}">${FLAME}<b>${days}</b><span>${days ? `day${days === 1 ? '' : 's'} in a row` : 'start your streak'}</span></div>
+        <div class="streak goal" aria-label="Today: ${todayDone(state.today)} of ${DAILY_GOAL} positions">${goalRing(todayDone(state.today))}<b>${Math.min(todayDone(state.today), DAILY_GOAL)}/${DAILY_GOAL}</b><span>${todayDone(state.today) >= DAILY_GOAL ? 'goal reached' : 'today’s goal'}</span></div>
+      </div>
     </div>
 
     ${pauseBlock(ctx, state)}
@@ -267,16 +271,60 @@ async function buildDeck(ctx: TrainCtx, token: number) {
 
 // ---------------------------------------------------------------- sessions
 
-async function finish(ctx: TrainCtx, state: TrainState, title: string, lines: string[]) {
+interface Score { right: number; total: number }
+
+/** Session summary: the score as a ring, the streak, today's goal. Sounds a short chime once. */
+async function finish(ctx: TrainCtx, state: TrainState, title: string, lines: string[], score?: Score) {
   if (!state.days.includes(todayKey())) state.days.push(todayKey());
+  if (score) state.today = addToday(state.today, score.total);
   await saveTrain(ctx.site, ctx.name, state);
   if (!ctx.isCurrent()) return;
   claimView(ctx);
   setFocus(ctx, false);
+  const days = streak(state.days);
+  const done = todayDone(state.today);
   ctx.root.innerHTML = `<section class="band"><div class="wrap narrow done">
-    <h1>${esc(title)}</h1>${lines.map((l) => `<p class="lead">${esc(l)}</p>`).join('')}
+    <div class="done-top">
+      ${score && score.total ? scoreRing(score.right, score.total) : ''}
+      <div><h1>${esc(title)}</h1>${lines.map((l) => `<p class="lead">${esc(l)}</p>`).join('')}</div>
+    </div>
+    <div class="done-stats">
+      <div class="done-stat">${FLAME}<b>${days}</b><span>${days === 1 ? 'day' : 'days'} in a row</span></div>
+      <div class="done-stat">${goalRing(done)}<b>${Math.min(done, DAILY_GOAL)}/${DAILY_GOAL}</b><span>${done >= DAILY_GOAL ? 'today’s goal reached' : 'positions toward today’s goal'}</span></div>
+    </div>
     <div class="row"><button type="button" id="back-train">Back to training</button></div></div></section>`;
   ctx.root.querySelector('#back-train')?.addEventListener('click', back(ctx));
+  playSound('complete');
+  void refreshDueBadge(ctx.site, ctx.name, state);
+}
+
+const FLAME = '<svg class="flame" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 4 5 5.5 5 11a5 5 0 0 1-10 0c0-2.5 1.2-4 2.4-5.2.3 1.6 1 2.6 2 3.2C11 8 11.5 5 12 2z" fill="currentColor"/></svg>';
+
+/** The session score as a ring: green arc for the share right, the fraction in the middle. */
+function scoreRing(right: number, total: number): string {
+  const r = 42, c = 2 * Math.PI * r, f = total ? right / total : 0;
+  return `<svg class="score-ring" viewBox="0 0 100 100" role="img" aria-label="${right} of ${total} right">
+    <circle cx="50" cy="50" r="${r}" class="ring-bg"/>
+    ${right ? `<circle cx="50" cy="50" r="${r}" class="ring-fg" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 50 50)"/>` : ''}
+    <text x="50" y="57" text-anchor="middle" class="ring-t">${right}/${total}</text></svg>`;
+}
+
+/** Small ring for today's goal. */
+export function goalRing(done: number): string {
+  const r = 9, c = 2 * Math.PI * r, f = Math.min(1, done / DAILY_GOAL);
+  return `<svg class="goal-ring" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="${r}" class="ring-bg"/>
+    ${done ? `<circle cx="12" cy="12" r="${r}" class="ring-fg" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 12 12)"/>` : ''}</svg>`;
+}
+
+/** The number of cards due, on the Train tab, wherever the header is. */
+export async function refreshDueBadge(site: Source, name: string, known?: TrainState): Promise<void> {
+  const state = known ?? await loadTrain(site, name, 1200);
+  const n = dueCards(state.deck).length;
+  document.querySelectorAll<HTMLElement>('.tab-due').forEach((b) => {
+    b.textContent = n > 99 ? '99+' : String(n);
+    b.hidden = n === 0;
+    b.setAttribute('aria-label', `${n} card${n === 1 ? '' : 's'} due`);
+  });
 }
 
 function countAnswers(state: TrainState, right: number, total: number) {
@@ -288,7 +336,7 @@ async function cardsSession(ctx: TrainCtx, state: TrainState, cards: TrainCard[]
   const r = await runCards(ctx, state, cards, back(ctx));
   if (!r) return;
   countAnswers(state, r.right, r.total);
-  await finish(ctx, state, 'Session done.', [`You solved ${r.right} of ${r.total}. Missed cards come back tomorrow; solved ones in a few days.`]);
+  await finish(ctx, state, 'Session done.', [`You solved ${r.right} of ${r.total}. Missed cards come back tomorrow; solved ones in a few days.`], { right: r.right, total: r.total });
 }
 
 async function loadPuzzles(ctx: TrainCtx, state: TrainState, weights: { theme: string; weight: number }[], n: number, rating = state.puzzles.rating): Promise<Puzzle[]> {
@@ -312,7 +360,7 @@ async function puzzleSession(ctx: TrainCtx, state: TrainState, weights: { theme:
   const r = await runPuzzles(ctx, state, puzzles, back(ctx), undefined, weights.map((w) => w.theme));
   if (!r) return;
   const noticed = coachNoticed(r.missedThemes, (t) => THEME_LABEL[t] ?? t);
-  await finish(ctx, state, 'Session done.', [`${r.solved} of ${r.total} solved. Puzzle rating ${state.puzzles.rating} (${r.ratingDiff >= 0 ? '+' : ''}${r.ratingDiff}).`, ...(noticed ? [noticed] : [])]);
+  await finish(ctx, state, 'Session done.', [`${r.solved} of ${r.total} solved. Puzzle rating ${state.puzzles.rating} (${r.ratingDiff >= 0 ? '+' : ''}${r.ratingDiff}).`, ...(noticed ? [noticed] : [])], { right: r.solved, total: r.total });
 }
 
 async function speedRound(ctx: TrainCtx, state: TrainState, weights: { theme: string; weight: number }[]) {
@@ -325,7 +373,7 @@ async function speedRound(ctx: TrainCtx, state: TrainState, weights: { theme: st
   await finish(ctx, state, 'Speed round done.', [
     `${r.solved} of ${r.total} within ${SPEED.seconds} seconds.`,
     r.solved >= r.total * 0.8 ? 'Fast and accurate. Next time it will feel easy at a lower clock too.' : 'The ones you missed are the patterns to practice until they’re instant.',
-  ]);
+  ], { right: r.solved, total: r.total });
 }
 
 async function openingPuzzles(ctx: TrainCtx, state: TrainState, tag: string, name: string, color: 'white' | 'black') {
@@ -340,17 +388,19 @@ async function openingPuzzles(ctx: TrainCtx, state: TrainState, tag: string, nam
   if (!puzzles.length) return noPuzzles(ctx);
   const r = await runPuzzles(ctx, state, puzzles, back(ctx));
   if (!r) return;
-  await finish(ctx, state, 'Session done.', [`${r.solved} of ${r.total} solved from positions in the ${name}.`]);
+  await finish(ctx, state, 'Session done.', [`${r.solved} of ${r.total} solved from positions in the ${name}.`], { right: r.solved, total: r.total });
 }
 
 /** Today's session: due cards, then puzzles on the same themes. */
 async function daily(ctx: TrainCtx, state: TrainState, weights: { theme: string; weight: number }[]) {
   const cards = dueCards(state.deck).slice(0, DAILY.cards);
   const lines: string[] = [];
+  const score = { right: 0, total: 0 };
   if (cards.length) {
     const r = await runCards(ctx, state, cards, back(ctx));
     if (!r) return;
     countAnswers(state, r.right, r.total);
+    score.right += r.right; score.total += r.total;
     lines.push(`Your mistakes: ${r.right} of ${r.total} right.`);
   }
   const puzzles = await loadPuzzles(ctx, state, weights, DAILY.puzzles);
@@ -358,13 +408,14 @@ async function daily(ctx: TrainCtx, state: TrainState, weights: { theme: string;
   if (puzzles.length) {
     const r = await runPuzzles(ctx, state, puzzles, back(ctx), undefined, weights.map((w) => w.theme));
     if (!r) return;
+    score.right += r.solved; score.total += r.total;
     lines.push(`Puzzles: ${r.solved} of ${r.total} solved, rating ${state.puzzles.rating} (${r.ratingDiff >= 0 ? '+' : ''}${r.ratingDiff}).`);
     const noticed = coachNoticed(r.missedThemes, (t) => THEME_LABEL[t] ?? t);
     if (noticed) lines.push(noticed);
   }
   const convs = ctx.review?.conversions ?? [];
   if (convs.some((c) => !state.playouts[c.gameId]?.won)) lines.push('Bonus if you have five minutes: convert one of your won positions.');
-  await finish(ctx, state, 'Today’s session done.', lines.length ? lines : ['Nothing was due. Try a speed round or an endgame.']);
+  await finish(ctx, state, 'Today’s session done.', lines.length ? lines : ['Nothing was due. Try a speed round or an endgame.'], score);
 }
 
 async function playout(ctx: TrainCtx, state: TrainState, id: string, p: Parameters<typeof runPlayout>[1]) {
@@ -415,7 +466,7 @@ async function pauseSession(ctx: TrainCtx, state: TrainState) {
     `Critical moments: you held ${crit.filter((r) => r.correct).length} of ${crit.length}.`,
     `Routine moves: ${rout.filter((r) => r.correct).length - slow} of ${rout.length} played well and fast${slow ? `, ${slow} sound but slow` : ''}.`,
     crit.some((r) => !r.correct) ? 'The critical ones you missed are the moves that decide your games. Next time you see a capture, check or threat on the board, stop and look for their best reply.' : 'You slowed down where it mattered. That habit wins games.',
-  ]);
+  ], { right: results.filter((r) => r.correct).length, total: results.length });
 }
 
 // ---------------------------------------------------------------- lessons

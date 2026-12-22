@@ -6,7 +6,7 @@ import { Arrows, ARROW_TYPE } from 'cm-chessboard/src/extensions/arrows/Arrows.j
 import { PromotionDialog, PROMOTION_DIALOG_RESULT_TYPE } from 'cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js';
 import type { Color } from '../types';
 import { boardPrefs, pieceSprite } from '../review/settings';
-import { play, cueFor } from './sound';
+import { play, cueFor, buzz } from './sound';
 import 'cm-chessboard/assets/chessboard.css';
 import 'cm-chessboard/assets/extensions/markers/markers.css';
 import 'cm-chessboard/assets/extensions/arrows/arrows.css';
@@ -15,6 +15,15 @@ import 'cm-chessboard/assets/extensions/promotion-dialog/promotion-dialog.css';
 const ASSETS = `${import.meta.env.BASE_URL}cm/`;
 /** Yellow squares on the last move played, like most chess sites. */
 const LAST_MOVE = { class: 'marker-lastmove', slice: 'markerSquare' };
+/** Red square under a king in check. */
+const CHECK = { class: 'marker-check', slice: 'markerSquare' };
+/** A quick green / red wash on the square an answer landed on. */
+const FLASH_OK = { class: 'marker-flash-ok', slice: 'markerSquare' };
+const FLASH_BAD = { class: 'marker-flash-bad', slice: 'markerSquare' };
+const BADGE_ICON = {
+  ok: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  bad: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg>',
+};
 
 export interface PlayBoard {
   /** current position (chess.js) */
@@ -31,6 +40,8 @@ export interface PlayBoard {
   highlight(from: string, to: string): void;
   /** turn the board around */
   flip(): Promise<void>;
+  /** verdict on a square: ✓ / ✗ badge, a flash, and a buzz on phones */
+  feedback(square: string, ok: boolean): void;
   disable(): void;
   destroy(): void;
   readonly gone: boolean;
@@ -72,7 +83,10 @@ export function createBoard(el: HTMLElement, fen: string, orientation: Color): P
         });
         return true;
       }
-      if (!legal.some((m) => m.to === to)) return false;
+      if (!legal.some((m) => m.to === to)) {
+        if (from !== to) play('illegal');
+        return false;
+      }
       board.state.moveInputProcess.then(() => finish(`${from}${to}`));
       return true;
     }
@@ -86,13 +100,36 @@ export function createBoard(el: HTMLElement, fen: string, orientation: Color): P
     board.addMarker(LAST_MOVE, to);
   };
 
+  const markCheck = () => {
+    if (destroyed) return;
+    board.removeMarkers(CHECK);
+    if (!game.inCheck()) return;
+    const turn = game.turn();
+    for (const row of game.board()) for (const p of row) if (p?.type === 'k' && p.color === turn) board.addMarker(CHECK, p.square);
+  };
+
+  const clearBadges = () => el.querySelectorAll('.sq-badge').forEach((b) => b.remove());
+
+  /** Put a badge on a square's top-right corner, measured from the rendered board so orientation is free. */
+  const badge = (square: string, ok: boolean) => {
+    const sq = el.querySelector(`[data-square="${square}"]`) as SVGGraphicsElement | null;
+    if (!sq) return;
+    const r = sq.getBoundingClientRect(), box = el.getBoundingClientRect();
+    const b = document.createElement('span');
+    b.className = `sq-badge ${ok ? 'ok' : 'bad'}`;
+    b.innerHTML = BADGE_ICON[ok ? 'ok' : 'bad'];
+    const size = Math.max(18, Math.round(r.width * 0.42));
+    b.style.cssText = `width:${size}px;height:${size}px;left:${r.right - box.left - size * 0.7}px;top:${r.top - box.top - size * 0.3}px`;
+    el.append(b);
+  };
+
   const finish = (uci: string) => {
     if (destroyed) return;
     const m = game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
-    play(cueFor(m));
+    play(cueFor(m, true));
     lastMove(m.from, m.to);
     board.disableMoveInput();
-    void board.setPosition(game.fen(), true);
+    void board.setPosition(game.fen(), true).then(markCheck);
     const p = pending;
     pending = null;
     p?.resolve(uci);
@@ -105,6 +142,7 @@ export function createBoard(el: HTMLElement, fen: string, orientation: Color): P
       if (destroyed) return;
       board.removeMarkers(LAST_MOVE);
       await board.setPosition(f, animate);
+      markCheck();
     },
     awaitMove() {
       if (destroyed) return Promise.reject(new BoardGone());
@@ -116,9 +154,10 @@ export function createBoard(el: HTMLElement, fen: string, orientation: Color): P
     async playUci(uci) {
       const m = game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
       if (destroyed) return;
-      play(cueFor(m));
+      play(cueFor(m, false));
       lastMove(m.from, m.to);
       await board.setPosition(game.fen(), true);
+      markCheck();
     },
     arrow(from, to, kind) {
       if (!destroyed) board.addArrow(kind === 'good' ? ARROW_TYPE.success : ARROW_TYPE.danger, from, to);
@@ -132,6 +171,18 @@ export function createBoard(el: HTMLElement, fen: string, orientation: Color): P
       board.removeArrows();
       board.removeMarkers(MARKER_TYPE.framePrimary);
       board.removeMarkers(MARKER_TYPE.frameDanger);
+      board.removeMarkers(FLASH_OK);
+      board.removeMarkers(FLASH_BAD);
+      clearBadges();
+    },
+    feedback(square, ok) {
+      if (destroyed) return;
+      board.removeMarkers(FLASH_OK);
+      board.removeMarkers(FLASH_BAD);
+      board.addMarker(ok ? FLASH_OK : FLASH_BAD, square);
+      clearBadges();
+      badge(square, ok);
+      buzz(ok);
     },
     highlight(from, to) {
       lastMove(from, to);
@@ -151,6 +202,7 @@ export function createBoard(el: HTMLElement, fen: string, orientation: Color): P
       const p = pending;
       pending = null;
       p?.reject(new BoardGone());
+      clearBadges();
       board.destroy();
     },
     get gone() {

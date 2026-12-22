@@ -172,6 +172,8 @@ const AUTO_NEXT_MS = 1600;
  */
 async function explainWrong(ctx: TrainCtx, ui: DrillUI, status: HTMLElement): Promise<'retry' | 'solution' | null> {
   sound('wrong');
+  const wrongTo = ui.board.game.history({ verbose: true }).at(-1)?.to;
+  if (wrongTo) ui.board.feedback(wrongTo, false);
   status.textContent = 'Not that one. Watch their reply…';
   let line = 'That move doesn’t hold here.';
   try {
@@ -290,9 +292,12 @@ async function playCard(ctx: TrainCtx, state: TrainState, card: TrainCard, i: nu
     ui.board.arrow(uci.slice(0, 2), uci.slice(2, 4), 'bad');
     ui.board.arrow(best.slice(0, 2), best.slice(2, 4), 'good');
     ui.board.disable();
-  } else if (solved) sound('right');
+  } else if (solved) {
+    sound('right');
+    ui.board.feedback(uci.slice(2, 4), true);
+  }
   const p = card.played;
-  const head = shown ? 'The better move is the green arrow. This card comes back tomorrow.'
+  const head = shown ? 'The better move is the blue arrow. This card comes back tomorrow.'
     : retried ? 'Found it on a retry. This card comes back soon.'
     : hints.used ? 'Right move, with a hint. This one comes back soon.'
     : uci === best ? 'Exactly the engine’s move.' : 'Good move. That works too.';
@@ -380,10 +385,23 @@ async function playPuzzle(
       timer = setTimeout(() => { timedOut = true; r(null); }, secondsEach * 1000);
     })
     : null;
-  onLeave(() => clearTimeout(timer));
+  // the last seconds tick, like a real clock running low
+  const LOW = 5;
+  let ticks: ReturnType<typeof setInterval> | undefined;
+  if (secondsEach) {
+    const startAt = Date.now();
+    ticks = setInterval(() => {
+      const left = secondsEach - (Date.now() - startAt) / 1000;
+      if (left <= 0) clearInterval(ticks);
+      else if (left <= LOW) sound('tick');
+    }, 1000);
+  }
+  const stopTicks = () => clearInterval(ticks);
+  onLeave(() => { clearTimeout(timer); stopTicks(); });
 
   let ok = true;
   let retried = false, shown = false;
+  let lastTo: string | null = null;
   for (let k = 1; k < pz.moves.length; k += 2) {
     status.textContent = k === 1 ? 'Your move.' : 'Keep going.';
     expectedNow = pz.moves[k];
@@ -394,11 +412,13 @@ async function playPuzzle(
       uci = deadline ? await Promise.race([ui.board.awaitMove(), deadline]) : await ui.board.awaitMove();
     } catch (e) {
       clearTimeout(timer);
+      stopTicks();
       if (isGone(e)) return null;
       throw e;
     }
     if (!alive(ctx, ui.token)) { clearTimeout(timer); return null; }
     const expected = pz.moves[k];
+    if (uci) lastTo = uci.slice(2, 4);
     ui.board.clearMarks();
     if (uci === null) {
       ok = false;
@@ -412,6 +432,8 @@ async function playPuzzle(
       if (secondsEach) {
         // speed round: no time to explain, show the answer and move on
         sound('wrong');
+        stopTicks();
+        ui.board.feedback(uci.slice(2, 4), false);
         await ui.board.setFen(fenBefore, true);
         ui.board.arrow(uci.slice(0, 2), uci.slice(2, 4), 'bad');
         ui.board.arrow(expected.slice(0, 2), expected.slice(2, 4), 'good');
@@ -440,6 +462,7 @@ async function playPuzzle(
     }
   }
   clearTimeout(timer);
+  stopTicks();
   if (!alive(ctx, ui.token)) return null;
   endCoach(ui.side);
   const clean = ok && !hints.used;
@@ -448,13 +471,16 @@ async function playPuzzle(
   state.puzzles.seen.push(pz.id);
   if (clean) state.puzzles.solved++; else state.puzzles.failed++;
   const d = state.puzzles.rating - before;
-  if (clean) sound('right');
+  if (clean) {
+    sound('right');
+    if (lastTo) ui.board.feedback(lastTo, true);
+  }
   const text = clean ? 'Solved.'
     : ok ? 'Solved with a hint. It counts as a miss, but now you’ve seen the idea.'
-    : timedOut ? 'Out of time. The green arrow shows the move.'
+    : timedOut ? 'Out of time. The blue arrow shows the move.'
     : shown ? 'That was the solution. Counted as a miss; the idea will come back.'
     : retried ? 'Solved on a retry. Counted as a miss, but you found it yourself.'
-    : 'Missed. Red is your move, green is the solution.';
+    : 'Missed. Red is your move, blue is the solution.';
   status.outerHTML = `<div class="verdict ${clean ? 'ok' : 'miss'}"><strong>${text}</strong>
     <span class="small">Puzzle rating ${state.puzzles.rating} (${d >= 0 ? '+' : ''}${d})</span></div>
     <p class="small"><a href="https://lichess.org/training/${esc(pz.id)}" target="_blank" rel="noopener">See it on Lichess</a></p>

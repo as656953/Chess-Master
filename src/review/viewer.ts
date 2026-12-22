@@ -15,12 +15,15 @@ import { cardId, type TrainCard } from '../train/cards';
 import { newSrsCard } from '../train/srs';
 import type { TrainCtx } from '../train/view';
 import { clockText, esc, int, pawns } from '../report/format';
-import { settingsPanel, bindSettings } from './settings';
+import { settingsPanel, bindSettings, GEAR_ICON } from './settings';
+import { play, cueFor } from '../train/sound';
 import { gameHref } from './route';
 
 interface Ply {
   ply: number;
   san: string;
+  flags: string;
+  captured?: string;
   from: string;
   to: string;
   before: string;
@@ -53,7 +56,7 @@ function readPlies(game: Game, moves: readonly MoveRow[] | null): Ply[] {
   }
   const grades = moves ? classifyMoves(moves) : [];
   return c.history({ verbose: true }).map((h, i) => ({
-    ply: i, san: h.san, from: h.from, to: h.to, before: h.before, after: h.after,
+    ply: i, san: h.san, flags: h.flags, captured: h.captured, from: h.from, to: h.to, before: h.before, after: h.after,
     row: moves?.[i] ?? null, grade: grades[i] ?? null,
   }));
 }
@@ -142,10 +145,10 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
           <button type="button" class="ghost" data-go="last" aria-label="End of the game">${icon('last')}</button>
           <button type="button" class="ghost" id="vw-flip" aria-label="Flip the board">${icon('flip')}</button>
           <button type="button" class="ghost" id="vw-keys" aria-label="Keyboard shortcuts" aria-expanded="false">?</button>
-          <button type="button" class="ghost" id="vw-set" aria-label="Board settings" aria-expanded="false">${icon('gear')}</button>
+          <button type="button" class="ghost" id="vw-set" aria-label="Board settings" aria-expanded="false">${GEAR_ICON}</button>
         </div>
         <div id="vw-keys-box" class="keys-box" hidden>${SHORTCUTS}</div>
-        <form id="vw-set-box" class="keys-box settings" hidden>${settingsPanel()}</form>
+        <form id="vw-set-box" class="keys-box settings" hidden onsubmit="return false">${settingsPanel()}</form>
       </div>
       <aside class="vw-side">
         ${review ? summary(game, plies, ctx.name) + graphSvg(wp, plies) : `<div class="vw-unreviewed">
@@ -164,8 +167,14 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
   let cur = Math.min(plies.length - 1, Math.max(-1, startPly ?? -1));
 
   const show = async (i: number, animate: boolean) => {
+    const prev = cur;
     cur = Math.max(-1, Math.min(plies.length - 1, i));
     const p = cur >= 0 ? plies[cur] : null;
+    // stepping forward one move sounds like the move; the last move closes the game
+    if (p && animate && cur === prev + 1) {
+      const own = (p.ply % 2 === 0) === (game.color === 'white');
+      play(cur === plies.length - 1 ? 'gameEnd' : cueFor(p, own));
+    }
     await board.setFen(p ? p.after : START, animate);
     board.clearMarks();
     if (p) board.highlight(p.from, p.to);
@@ -283,14 +292,13 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
   await show(cur, false);
 }
 
-function icon(kind: 'first' | 'prev' | 'next' | 'last' | 'flip' | 'gear'): string {
+function icon(kind: 'first' | 'prev' | 'next' | 'last' | 'flip'): string {
   const d: Record<typeof kind, string> = {
     first: 'M6 5v14M18 6l-8 6 8 6z',
     prev: 'M16 6l-8 6 8 6z',
     next: 'M8 6l8 6-8 6z',
     last: 'M18 5v14M6 6l8 6-8 6z',
     flip: 'M7 4v13M7 4L4 7M7 4l3 3M17 20V7M17 20l-3-3M17 20l3-3',
-    gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
   };
   return `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d[kind]}"/></svg>`;
 }

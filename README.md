@@ -25,7 +25,7 @@ Product context and research: the "Chess coach app brief" artifact.
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # vitest: 182 tests, including the real WASM engine under Node
+npm test           # vitest: 233 tests, including the real WASM engine under Node
 npm run build      # tsc + vite build -> dist/ (static; any host works)
 ```
 

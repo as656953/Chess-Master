@@ -24,6 +24,19 @@ export interface TrainState {
   progress: Snapshot[];
   /** "Pause or play?" (Clock Sense): positions seen and session scores */
   pause: { seen: string[]; scores: { day: string; pct: number }[] };
+  /** positions trained today, for the daily goal ring */
+  today?: { day: string; done: number };
+}
+
+/** Positions a day for the goal ring: about one short session. */
+export const DAILY_GOAL = 10;
+
+export function addToday(t: TrainState['today'], n: number, day = todayKey()): NonNullable<TrainState['today']> {
+  return { day, done: (t?.day === day ? t.done : 0) + Math.max(0, n) };
+}
+
+export function todayDone(t: TrainState['today'], day = todayKey()): number {
+  return t?.day === day ? t.done : 0;
 }
 
 const key = (site: Source, name: string) => `${site}:${name.toLowerCase()}:train`;
@@ -59,6 +72,7 @@ async function readTrain(site: Source, name: string, startRating: number): Promi
     answers: s?.answers ?? { right: 0, total: 0 },
     progress: s?.progress ?? [],
     pause: s?.pause ?? { seen: [], scores: [] },
+    today: s?.today,
   };
 }
 
