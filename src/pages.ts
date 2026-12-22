@@ -30,7 +30,7 @@ function about(): string {
       <li><strong>Stockfish 19</strong> chess engine, GPL-3.0, compiled to WebAssembly by stockfish.js. It runs as a separate worker; its licence text ships with it at <a href="/engine/COPYING.txt">/engine/COPYING.txt</a>, and the source is at <a href="https://github.com/official-stockfish/Stockfish" rel="noopener" target="_blank">github.com/official-stockfish/Stockfish</a> and <a href="https://github.com/nmrugg/stockfish.js" rel="noopener" target="_blank">github.com/nmrugg/stockfish.js</a>.</li>
       <li><strong>Puzzles</strong> from the Lichess puzzle database, and <strong>opening names</strong> from lichess-org/chess-openings, both CC0.</li>
       <li><strong>Endgame checks</strong> by the Lichess tablebase API.</li>
-      <li><strong>Pieces</strong>: Staunty by sadsnake1 for Lichess, CC BY-NC-SA 4.0; Standard by Cburnett and Rfc1394 (Wikimedia Commons), CC BY-SA 3.0. Both as adapted by cm-chessboard.</li>
+      <li><strong>Pieces</strong> by Cburnett and Rfc1394 (Wikimedia Commons), CC BY-SA 3.0, as adapted by cm-chessboard.</li>
       <li><strong>Board</strong>: cm-chessboard by Stefan Haack, MIT. <strong>Rules</strong>: chess.js, BSD-2-Clause. <strong>Spaced repetition</strong>: ts-fsrs, MIT.</li>
       <li><strong>Fonts</strong>: Archivo, Atkinson Hyperlegible Next, JetBrains Mono and DSEG7 Classic, all SIL Open Font License 1.1.</li>
       <li>Not affiliated with chess.com or Lichess.</li>

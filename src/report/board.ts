@@ -2,7 +2,7 @@ import type { Color } from '../types';
 import { esc } from './format';
 import { pieceSprite } from '../review/settings';
 
-/** Same piece art as the interactive boards (cm-chessboard's staunty sprite, MIT). */
+/** Same piece art as the interactive boards (the set chosen in settings; see review/settings.ts). */
 const sprite = () => `${import.meta.env?.BASE_URL ?? '/'}cm/${pieceSprite()}`;
 const NAMES: Record<string, string> = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' };
 

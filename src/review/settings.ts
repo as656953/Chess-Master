@@ -2,7 +2,8 @@ import { getVolume, isMuted, play, setMuted, setVolume } from '../train/sound';
 /** Board look, chosen once and used by every board in the app: piece set, square colours, coordinates. */
 
 export interface BoardPrefs {
-  pieces: 'staunty' | 'standard';
+  /** one set today; the field stays so another commercially licensed set can be added */
+  pieces: 'standard';
   theme: 'green' | 'brown' | 'blue';
   coords: boolean;
 }
@@ -14,7 +15,7 @@ export const BOARD_THEMES: Record<BoardPrefs['theme'], [string, string]> = {
   blue: ['#dee3e6', '#8ca2ad'],
 };
 
-export const DEFAULT_BOARD: BoardPrefs = { pieces: 'staunty', theme: 'green', coords: true };
+export const DEFAULT_BOARD: BoardPrefs = { pieces: 'standard', theme: 'green', coords: true };
 const KEY = 'cc:board';
 
 /** Stored prefs may be from an older build or hand-edited: keep each field only if it's valid. */
@@ -27,7 +28,8 @@ export function parseBoardPrefs(raw: string | null): BoardPrefs {
     return { ...DEFAULT_BOARD };
   }
   return {
-    pieces: o.pieces === 'standard' || o.pieces === 'staunty' ? o.pieces : DEFAULT_BOARD.pieces,
+    // Staunty was removed (CC BY-NC-SA: non-commercial); anyone who chose it gets Standard
+    pieces: DEFAULT_BOARD.pieces,
     theme: typeof o.theme === 'string' && o.theme in BOARD_THEMES ? (o.theme as BoardPrefs['theme']) : DEFAULT_BOARD.theme,
     coords: typeof o.coords === 'boolean' ? o.coords : DEFAULT_BOARD.coords,
   };
@@ -60,8 +62,7 @@ export function settingsPanel(): string {
   const p = boardPrefs();
   const opt = (name: string, value: string, label: string, on: boolean) =>
     `<label class="seg-opt"><input type="radio" name="${name}" value="${value}" ${on ? 'checked' : ''}><span>${label}</span></label>`;
-  return `<fieldset class="seg"><legend>Pieces</legend>${opt('pieces', 'staunty', 'Staunty', p.pieces === 'staunty')}${opt('pieces', 'standard', 'Standard', p.pieces === 'standard')}</fieldset>
-    <fieldset class="seg"><legend>Board</legend>${(Object.keys(BOARD_THEMES) as BoardPrefs['theme'][]).map((t) =>
+  return `<fieldset class="seg"><legend>Board</legend>${(Object.keys(BOARD_THEMES) as BoardPrefs['theme'][]).map((t) =>
       opt('theme', t, `<i class="sw" style="background:linear-gradient(90deg, ${BOARD_THEMES[t][0]} 50%, ${BOARD_THEMES[t][1]} 50%)"></i>${t[0].toUpperCase()}${t.slice(1)}`, p.theme === t)).join('')}</fieldset>
     <label class="check"><input type="checkbox" name="coords" ${p.coords ? 'checked' : ''}><span>Show coordinates</span></label>
     <fieldset class="seg sound-set"><legend>Sound</legend>

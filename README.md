@@ -105,6 +105,6 @@ purpose: `no-array-sort` (every sort is on a freshly built array), `consistent-f
   (`COPYING.txt`, `NOTICE.txt`). It runs as a separate worker file, but check the GPL terms
   before selling the app.
 - cm-chessboard is MIT (`public/cm/LICENSE`). Lichess puzzles and chess-openings data are CC0.
-- Piece sets: **Staunty is CC BY-NC-SA 4.0 (non-commercial)**; Standard is CC BY-SA 3.0. Before charging for
-  anything, make Standard (or another commercially licensed set) the only one, or license Staunty.
+- Pieces: the Standard set (Cburnett / Rfc1394, Wikimedia Commons), CC BY-SA 3.0, credited on the About page.
+  Staunty was removed because its licence (CC BY-NC-SA 4.0) doesn't allow commercial use; any new set must allow it.
 - Fonts (Archivo, Atkinson Hyperlegible Next, JetBrains Mono, DSEG7) are OFL-1.1. Credits are on the About page.
