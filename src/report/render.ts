@@ -1,6 +1,6 @@
 import type { Source } from '../types';
 import type { History } from '../stats/history';
-import { LICHESS_MAX, type Review, type ReviewProgress } from '../pipeline';
+import { LICHESS_MAX, REVIEW_GAMES, type Review, type ReviewProgress } from '../pipeline';
 import { CLOCK_BUCKETS } from '../engine/patterns';
 import { pickHabits, headline, stopRuleText, type Habit } from './habits';
 import { stopRule } from '../stats/stoprule';
@@ -92,7 +92,10 @@ function reviewPlaceholder(): string {
 
 export function reviewProgressHtml(p: ReviewProgress): { pct: number; text: string } {
   if (p.phase === 'review') {
-    return { pct: (p.done / Math.max(1, p.total)) * 85, text: `Stockfish is checking every move of your last ${p.total} games, in your browser: game ${p.done} of ${p.total}.` };
+    const pct = (p.done / Math.max(1, p.total)) * 85;
+    if (p.total === 0) return { pct: 85, text: 'Your reviewed games are saved in this browser, so there is nothing new to check.' };
+    if (p.total < REVIEW_GAMES) return { pct, text: `Stockfish is checking ${p.total === 1 ? 'your new game' : `your ${p.total} new games`}; the rest are saved from last time: game ${p.done} of ${p.total}.` };
+    return { pct, text: `Stockfish is checking every move of your last ${p.total} games, in your browser: game ${p.done} of ${p.total}.` };
   }
   return { pct: 85 + (p.done / Math.max(1, p.total)) * 15, text: `Double-checking the worst moments with a deeper search (${p.done} of ${p.total}). Nothing is shown unless it holds up.` };
 }

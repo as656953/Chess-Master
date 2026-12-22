@@ -3,11 +3,12 @@ import type { Game, Source } from './types';
 import { fetchChesscom, monthOf } from './ingest/chesscom';
 import { fetchLichess } from './ingest/lichess';
 import { buildHistory, type History } from './stats/history';
-import { reviewGame, type GameReview } from './engine/review';
+import { reviewGame } from './engine/review';
 import { buildPatterns, type Patterns } from './engine/patterns';
 import { verifyMoments, type VerifiedMoment } from './engine/verify';
 import type { Analyzer } from './engine/uci';
-import { getItem, setItem } from './store';
+import { getItem, getMany, persistStorage, setItem } from './store';
+import { reviewWithCache, verifyWithCache, type MoveCache, type Verdict, type VerdictCache } from './engine/review-cache';
 import { deckCandidates } from './train/cards';
 import { conversionStarts, type ConversionStart } from './train/conversion';
 import type { MoveRow } from './engine/review';
@@ -109,6 +110,33 @@ export interface ReviewProgress {
   total: number;
 }
 
+/** Bump when MoveRow's shape changes, so old per-game reviews are re-run instead of misread. */
+const REVIEW_SCHEMA = 'r1';
+/** Per-player key prefix in the "reviews" store (cleared together with the player). */
+export const reviewPrefix = (site: Source, name: string) => `${key(site, name)}:`;
+
+function moveCache(site: Source, name: string): MoveCache {
+  const k = (id: string) => `${reviewPrefix(site, name)}m:${REVIEW_DEPTH}:${REVIEW_SCHEMA}:${id}`;
+  return {
+    async getMany(ids) {
+      const got = await getMany<MoveRow[]>(ids.map(k), 'reviews');
+      return new Map(ids.filter((id) => got.has(k(id))).map((id) => [id, got.get(k(id)) as MoveRow[]]));
+    },
+    put: (id, moves) => setItem(k(id), moves, 'reviews'),
+  };
+}
+
+function verdictCache(site: Source, name: string): VerdictCache {
+  const k = (v: string) => `${reviewPrefix(site, name)}v:${VERIFY_DEPTH}:${v}`;
+  return {
+    async getMany(keys) {
+      const got = await getMany<Verdict>(keys.map(k), 'reviews');
+      return new Map(keys.filter((x) => got.has(k(x))).map((x) => [x, got.get(k(x)) as Verdict]));
+    },
+    put: (x, v) => setItem(k(x), v, 'reviews'),
+  };
+}
+
 export async function deepReview(
   site: Source, name: string, games: readonly Game[], engine: Analyzer,
   onProgress: (p: ReviewProgress) => void, isCancelled: () => boolean,
@@ -118,24 +146,22 @@ export async function deepReview(
   const cached = await getItem<Review>(rkey);
   if (cached && cached.ids.join() === ids.join() && cached.candidates && cached.conversions && cached.think && cached.pause) return cached;
 
-  const reviews: GameReview[] = [];
-  for (let i = 0; i < games.length; i++) {
-    if (isCancelled()) return null;
-    try {
-      reviews.push(await reviewGame(games[i], engine, { depth: REVIEW_DEPTH }));
-    } catch (e) {
-      console.warn('Skipping a game the engine could not read', games[i].url, e);
-    }
-    onProgress({ phase: 'review', done: i + 1, total: games.length });
-  }
+  // only games without a stored review go to the engine
+  const reviews = await reviewWithCache(games, (g) => reviewGame(g, engine, { depth: REVIEW_DEPTH }), moveCache(site, name), {
+    onProgress: (done, total) => onProgress({ phase: 'review', done, total }),
+    isCancelled,
+  });
+  if (!reviews) return null;
   const p = buildPatterns(reviews);
   const cands = p.worst.slice(0, MOMENTS * 2);
   let checked = 0;
   onProgress({ phase: 'verify', done: 0, total: cands.length });
-  const moments = await verifyMoments(cands, engine, {
-    depth: VERIFY_DEPTH, keep: MOMENTS,
-    onCheck: () => onProgress({ phase: 'verify', done: ++checked, total: cands.length }),
-  });
+  const moments = await verifyWithCache(
+    cands,
+    async (c) => (await verifyMoments([c], engine, { depth: VERIFY_DEPTH }))[0] ?? null,
+    verdictCache(site, name),
+    { keep: MOMENTS, isCancelled, onCheck: () => onProgress({ phase: 'verify', done: ++checked, total: cands.length }) },
+  );
   if (isCancelled()) return null;
   const { worst: _w, ...patterns } = p;
   const candidates = deckCandidates(reviews, DECK_CANDIDATES).map((c) => ({
@@ -150,6 +176,7 @@ export async function deepReview(
     pause: pausePositions(reviews, fast),
   };
   await setItem(rkey, review);
+  void persistStorage();
   return review;
 }
 
