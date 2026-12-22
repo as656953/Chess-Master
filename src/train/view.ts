@@ -11,7 +11,7 @@ import { pickHabits } from '../report/habits';
 import { buildMistakeDeck } from './deck';
 import { dueCards, loadTrain, saveTrain, streak, todayKey, weakThemes, type TrainState } from './state';
 import { loadThemePool, loadOpeningPuzzles, pickPuzzles, puzzleSide, type Puzzle } from './puzzles';
-import { renderOpenings, openingTagForFamily } from './openings-view';
+import { renderOpenings, renderOpeningStudy, openingTagForFamily } from './openings-view';
 import { runPlayout, ENDGAMES } from './play';
 import { playStrengthElo } from './conversion';
 import { runCards, runPuzzles, setFocus, claimView, alive, THEME_LABEL } from './drills';
@@ -201,6 +201,12 @@ export async function renderTrain(ctx: TrainCtx, route: TrainRoute | null = null
       case 'conversion': if (convs.length) startConv(); break;
       case 'endgame': startEndgame(ENDGAMES.find((e) => !state.playouts[`eg:${e.id}`]?.won) ?? ENDGAMES[0]); break;
       case 'lesson': { const l = LESSONS.find((x) => x.id === route.id); if (l) renderLesson(ctx, state, l); break; }
+      case 'learn':
+        void renderOpeningStudy(ctx, route.family, route.color, {
+          back: back(ctx), repertoire: openRepertoire,
+          onPuzzles: (tag, name, color) => void openingPuzzles(ctx, state, tag, name, color),
+        });
+        break;
       case 'opening': {
         const tag = await openingTagForFamily(route.family);
         if (!alive(ctx, token)) return;

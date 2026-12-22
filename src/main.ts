@@ -116,10 +116,17 @@ function validName(name: string): boolean {
 }
 
 function loading(name: string, site: Source) {
+  const siteName = site === 'lichess' ? 'Lichess' : 'chess.com';
   app.innerHTML = `<main class="band"><div class="wrap narrow">
-    <h2>Reading ${esc(name)}'s games from ${site === 'lichess' ? 'Lichess' : 'chess.com'}…</h2>
+    <h2>Reading ${esc(name)}'s games from ${siteName}</h2>
+    <ol class="steps" data-phase="fetch">
+      <li data-step="fetch"><span class="step-dot" aria-hidden="true"></span><span><strong>Download your games</strong><span class="small mut">${site === 'lichess' ? 'Lichess sends about 20 games a second, so a first visit takes up to a minute.' : 'Month by month, straight from chess.com. Usually under 15 seconds.'}</span></span></li>
+      <li><span class="step-dot" aria-hidden="true"></span><span><strong>Find the habits costing you points</strong><span class="small mut">Clock, openings and streaks, from your whole history.</span></span></li>
+      <li><span class="step-dot" aria-hidden="true"></span><span><strong>Check recent games with Stockfish</strong><span class="small mut">Runs in this browser while you read your report.</span></span></li>
+    </ol>
     <div class="progress" role="status" aria-live="polite"><div class="track"><i id="fetch-bar" style="width:3%"></i></div>
     <p class="small mut" id="fetch-text">Looking up player</p></div>
+    <p class="small mut">Next time this is instant: your games are saved in this browser, and only new ones are downloaded.</p>
     <button type="button" class="ghost" id="cancel">Cancel</button>
   </div></main>`;
   document.getElementById('cancel')?.addEventListener('click', () => { setPicking(true); landing(); });
@@ -175,6 +182,7 @@ async function runReview(id: number, site: Source, name: string, games: Game[]) 
       const el = document.getElementById('review-progress');
       if (!el) return;
       const { pct, text } = reviewProgressHtml(p);
+      document.getElementById('review-steps')?.setAttribute('data-phase', p.phase);
       (el.querySelector('i') as HTMLElement).style.width = `${pct}%`;
       (el.querySelector('p') as HTMLElement).textContent = text;
     }, () => id !== runId);

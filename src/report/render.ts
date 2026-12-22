@@ -5,7 +5,7 @@ import { CLOCK_BUCKETS } from '../engine/patterns';
 import { pickHabits } from './habits';
 import { poster } from './poster';
 import { fixQueue, plan } from './queue';
-import { routeHref } from './actions';
+import { habitActions, routeHref, type Action } from './actions';
 import { boardHtml } from './board';
 import { explainMoment } from './explain';
 import { esc, int, monthYear, pawns, clockText } from './format';
@@ -28,7 +28,7 @@ export function renderReport(ctx: Ctx): string {
   return [
     header(ctx, 'report'),
     poster(ctx.h, habits, !!ctx.review),
-    `<section class="band" id="review-slot">${ctx.review ? '' : reviewPlaceholder()}</section>`,
+    `<section class="band" id="review-slot">${ctx.review ? '' : reviewPlaceholder(habits[0] ? habitActions(habits[0])[0] : undefined)}</section>`,
     fixQueue(ctx.h, habits, ctx.review),
     ctx.review ? moments(ctx) : '',
     ctx.review ? thinkSection(ctx.review.think) : '',
@@ -70,9 +70,38 @@ function figures({ h, review }: Ctx): string {
     `<div class="fig"><div class="n ${a ? 'a' : ''}">${esc(n)}</div><div class="small mut">${esc(l)}</div></div>`).join('')}</div></div></section>`;
 }
 
-function reviewPlaceholder(): string {
-  return `<div class="wrap"><h2>Deep review</h2><div id="review-progress" class="progress" role="status" aria-live="polite">
-    <div class="track"><i style="width:0%"></i></div><p class="small mut">Starting the engine…</p></div></div>`;
+/**
+ * While Stockfish works (about 90 seconds the first time): what it's doing, step by step; the first drill to
+ * start now (the habits from the full history are already known); and the shape of what's coming.
+ */
+function reviewPlaceholder(first: Action | undefined): string {
+  const step = (phase: string, title: string, note: string) =>
+    `<li data-step="${phase}"><span class="step-dot" aria-hidden="true"></span><span><strong>${title}</strong><span class="small mut">${note}</span></span></li>`;
+  return `<div class="wrap">
+    <div class="wait">
+      <div>
+        <h2>Checking your recent games with Stockfish</h2>
+        <ol class="steps" id="review-steps" data-phase="review">
+          <li data-step="read" class="done"><span class="step-dot" aria-hidden="true"></span><span><strong>Read your whole history</strong><span class="small mut">Results, clocks and openings: the summary above is complete.</span></span></li>
+          ${step('review', 'Check every move of your last 50 games', 'About 90 seconds the first time, in this browser. Saved, so next time only new games are checked.')}
+          ${step('verify', 'Re-check the worst moments deeper', 'A mistake is shown only if a deeper search agrees.')}
+        </ol>
+        <div id="review-progress" class="progress" role="status" aria-live="polite">
+          <div class="track"><i style="width:0%"></i></div><p class="small mut">Starting the engine…</p></div>
+      </div>
+      <aside class="wait-drill">
+        <h3>While you wait</h3>
+        <p>Your biggest habit is already clear from your full history. The check keeps running while you train.</p>
+        ${first ? `<a class="btn" href="${esc(first.href)}">${esc(first.label)}</a>` : `<a class="btn" href="#train">Open training</a>`}
+      </aside>
+    </div>
+    <div class="skeletons" aria-hidden="true">
+      <div class="sk-head"></div>
+      <div class="sk-film">${'<div class="sk-board"></div>'.repeat(4)}</div>
+      <div class="sk-head short"></div>
+      <div class="sk-lines"><i></i><i></i><i></i></div>
+    </div>
+  </div>`;
 }
 
 export function reviewProgressHtml(p: ReviewProgress): { pct: number; text: string } {
@@ -130,7 +159,7 @@ function openings(h: History): string {
     <div class="scroll-x"><table><thead><tr><th>Opening</th><th>As</th><th>Games</th><th>Score</th><th><span class="sr">Action</span></th></tr></thead><tbody>
     ${rows.map((o) => {
       const cls = o.score < 45 ? 'acc' : o.score >= 57 ? 'ok' : '';
-      const drill = o.score < 45 ? `<a class="act" href="${esc(routeHref({ kind: 'opening', family: o.name, color: o.color }))}">Drill it</a>` : '';
+      const drill = o.score < 45 ? `<a class="act" href="${esc(routeHref({ kind: 'learn', family: o.name, color: o.color }))}">Learn it</a>` : '';
       return `<tr><td>${esc(o.name)}</td><td>${o.color}</td><td class="num">${o.n}</td><td class="num">${o.score}%<span class="meter ${cls}"><i style="width:${o.score}%"></i></span></td><td>${drill}</td></tr>`;
     }).join('')}
     </tbody></table></div>

@@ -14,10 +14,10 @@ describe('habitActions', () => {
     expect(second.href).toBe('#train/lesson/clock');
   });
 
-  it('opening habit leads to that opening: the repertoire, then its puzzles', () => {
+  it('opening habit leads to that opening: its own learn page, then its puzzles', () => {
     const acts = habitActions(habit('opening', { opening: { name: 'Sicilian Defense', color: 'black' } }));
     expect(acts[0].label).toBe('Learn the Sicilian Defense');
-    expect(acts[0].href).toBe('#train/openings');
+    expect(parseTrainRoute(acts[0].href)).toEqual({ kind: 'learn', family: 'Sicilian Defense', color: 'black' });
     expect(acts[1].label).toBe('Sicilian Defense puzzles');
     expect(parseTrainRoute(acts[1].href)).toEqual({ kind: 'opening', family: 'Sicilian Defense', color: 'black' });
   });
@@ -54,6 +54,7 @@ describe('parseTrainRoute', () => {
       { kind: 'speed' }, { kind: 'pause' }, { kind: 'cards' }, { kind: 'puzzles' }, { kind: 'openings' },
       { kind: 'conversion' }, { kind: 'endgame' }, { kind: 'lesson', id: 'clock' },
       { kind: 'opening', family: 'Caro Kann Defense Advance', color: 'white' },
+      { kind: 'learn', family: 'Sicilian Defense', color: 'black' },
     ];
     for (const r of routes) expect(parseTrainRoute(routeHref(r))).toEqual(r);
   });
@@ -69,6 +70,7 @@ describe('parseTrainRoute', () => {
     expect(parseTrainRoute('#train/lesson/unknown')).toBeNull();
     expect(parseTrainRoute('#train/opening?family=Sicilian&color=green')).toBeNull();
     expect(parseTrainRoute('#train/opening?color=white')).toBeNull();
+    expect(parseTrainRoute('#train/learn?family=Sicilian+Defense')).toBeNull();
     expect(parseTrainRoute(`#train/opening?family=${'x'.repeat(200)}&color=white`)).toBeNull();
     expect(parseTrainRoute('#train/opening?family=%3Cscript%3E&color=white')).toBeNull();
   });

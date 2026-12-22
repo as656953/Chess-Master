@@ -8,7 +8,7 @@ import type { Habit } from './habits';
 export type TrainRoute =
   | { kind: 'speed' | 'pause' | 'cards' | 'puzzles' | 'openings' | 'conversion' | 'endgame' }
   | { kind: 'lesson'; id: LessonId }
-  | { kind: 'opening'; family: string; color: Color };
+  | { kind: 'opening' | 'learn'; family: string; color: Color };
 
 /** Lesson ids in src/train/lessons.ts; anything else in a hash is rejected. */
 const LESSON_IDS = ['safety', 'discovered', 'punish', 'convert', 'clock', 'think', 'endgame'] as const;
@@ -24,7 +24,7 @@ export interface Action {
 
 export function routeHref(r: TrainRoute): string {
   if (r.kind === 'lesson') return `#train/lesson/${r.id}`;
-  if (r.kind === 'opening') return `#train/opening?${new URLSearchParams({ family: r.family, color: r.color })}`;
+  if (r.kind === 'opening' || r.kind === 'learn') return `#train/${r.kind}?${new URLSearchParams({ family: r.family, color: r.color })}`;
   return `#train/${r.kind}`;
 }
 
@@ -35,11 +35,11 @@ export function parseTrainRoute(hash: string): TrainRoute | null {
   const [, kind, sub, query] = m;
   if ((SIMPLE as readonly string[]).includes(kind) && !sub && !query) return { kind: kind as (typeof SIMPLE)[number] };
   if (kind === 'lesson' && sub && (LESSON_IDS as readonly string[]).includes(sub) && !query) return { kind: 'lesson', id: sub as LessonId };
-  if (kind === 'opening' && !sub && query) {
+  if ((kind === 'opening' || kind === 'learn') && !sub && query) {
     const q = new URLSearchParams(query);
     const family = q.get('family') ?? '';
     const color = q.get('color');
-    if (FAMILY.test(family) && (color === 'white' || color === 'black')) return { kind: 'opening', family, color };
+    if (FAMILY.test(family) && (color === 'white' || color === 'black')) return { kind, family, color };
   }
   return null;
 }
@@ -58,7 +58,7 @@ export function habitActions(h: Habit): Action[] {
     case 'opening': {
       const o = h.opening;
       if (!o) return [a('Open your repertoire', { kind: 'openings' })];
-      return [a(`Learn the ${o.name}`, { kind: 'openings' }), a(`${o.name} puzzles`, { kind: 'opening', family: o.name, color: o.color })];
+      return [a(`Learn the ${o.name}`, { kind: 'learn', family: o.name, color: o.color }), a(`${o.name} puzzles`, { kind: 'opening', family: o.name, color: o.color })];
     }
     case 'tilt': return [];
   }
