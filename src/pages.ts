@@ -1,5 +1,6 @@
 /** About / FAQ and Privacy: plain pages, reachable from the footer without loading a player. */
 import { OBSERVE } from './observe';
+import { ACCOUNTS } from './account/session';
 
 export type PageId = 'about' | 'privacy';
 
@@ -46,7 +47,7 @@ function privacy(): string {
   return `<section class="band"><div class="wrap narrow page">
     ${back}
     <h1>Privacy</h1>
-    <p class="lead">Short version: your games and your training stay in your browser.</p>
+    <p class="lead">Short version: your games ${ACCOUNTS ? 'stay in your browser; your training syncs only if you choose Pro' : 'and your training stay in your browser'}.</p>
     <h2>What happens when you type a username</h2>
     <p>Your browser asks chess.com or Lichess for that player’s public games, directly. The app has no server of its own in between, so we never see the username or the games.</p>
     <h2>What is stored, and where</h2>
@@ -57,7 +58,10 @@ function privacy(): string {
       <li>Requests to chess.com or Lichess for public games, and to the Lichess tablebase when you play an endgame drill.</li>
       ${sent.length ? sent.join('') : '<li>Nothing else. This version sends no analytics and no error reports.</li>'}
     </ul>
-    <p class="small mut">No cookies are used. No advertising, no tracking across sites, nothing sold.</p>
+    ${ACCOUNTS ? `<h2>If you sign in</h2>
+    <p>Signing in is optional. If you do, your email address is kept by our account provider (Supabase) to send you sign-in links. With Pro, your training progress (cards, puzzle rating, streak) is stored with your account so it syncs between your devices; your games and reviews still stay in your browser. Delete your synced progress from your account page at any time.</p>
+    <p>Payments are handled by Stripe: we never see or store your card details, only whether your Pro subscription is active. If you turn on the weekly email, it is sent through our email provider with a one-click unsubscribe link.</p>` : ''}
+    <p class="small mut">${ACCOUNTS ? 'Signing in uses a browser storage entry to keep you signed in; nothing else is stored for tracking.' : 'No cookies are used.'} No advertising, no tracking across sites, nothing sold.</p>
   </div></section>`;
 }
 

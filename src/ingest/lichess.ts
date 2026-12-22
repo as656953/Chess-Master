@@ -12,6 +12,8 @@ export interface LichessOptions {
   onProgress?: (p: LichessProgress) => void;
   /** unix ms: only games since then (for refreshes) */
   since?: number;
+  /** unix ms: only games before then (to fetch older history) */
+  until?: number;
   max?: number;
   signal?: AbortSignal;
 }
@@ -21,6 +23,7 @@ export async function fetchLichess(username: string, opts: LichessOptions = {}):
   const fetcher = opts.fetcher ?? ((u, i) => fetch(u, i));
   const q = new URLSearchParams({ clocks: 'true', opening: 'true', pgnInJson: 'true', moves: 'true', finished: 'true' });
   if (opts.since) q.set('since', String(opts.since));
+  if (opts.until) q.set('until', String(opts.until));
   if (opts.max) q.set('max', String(opts.max));
   const res = await getWithRetry(fetcher, `https://lichess.org/api/games/user/${encodeURIComponent(name)}?${q}`, {
     headers: { Accept: 'application/x-ndjson' },

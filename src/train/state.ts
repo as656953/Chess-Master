@@ -52,12 +52,24 @@ export function forgetLiveTrain(site: Source, name: string): void {
   live.delete(key(site, name));
 }
 
+/** Optional sync (accounts): told when a player's state is first loaded and whenever it is saved. */
+export interface TrainSyncHook {
+  loaded(site: Source, name: string, s: TrainState): void;
+  saved(site: Source, name: string, s: TrainState): void;
+}
+let syncHook: TrainSyncHook | null = null;
+
+export function setTrainSync(h: TrainSyncHook | null): void {
+  syncHook = h;
+}
+
 export function loadTrain(site: Source, name: string, startRating: number): Promise<TrainState> {
   const k = key(site, name);
   let p = live.get(k);
   if (!p) {
     p = readTrain(site, name, startRating);
     live.set(k, p);
+    void p.then((s) => syncHook?.loaded(site, name, s));
   }
   return p;
 }
@@ -78,6 +90,7 @@ async function readTrain(site: Source, name: string, startRating: number): Promi
 
 export async function saveTrain(site: Source, name: string, s: TrainState): Promise<void> {
   await setItem(key(site, name), s);
+  syncHook?.saved(site, name, s);
 }
 
 export function dueCards(deck: readonly TrainCard[], now = new Date()): TrainCard[] {

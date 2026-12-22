@@ -25,6 +25,8 @@ test.beforeEach(async ({ page }) => { await mockSites(page); });
 test('first visit: username → report → Train → a puzzle on the board', async ({ page }) => {
   await openPlayer(page);
   await expect(page.locator('.who')).toContainText('6 games');
+  // the free build has no accounts: no sign-in anywhere, no requests to an account server
+  await expect(page.locator('#acct-btn')).toHaveCount(0);
   await expect(page.locator('.poster .btn')).toBeVisible();
 
   await page.locator('a.tab[href="#train"]').click();

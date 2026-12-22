@@ -12,7 +12,8 @@
     "lint": "oxlint src tests tools",
     "typecheck": "tsc --noEmit",
     "e2e": "playwright test",
-    "test:backend": "node tools/backend-test.mjs"
+    "test:backend": "node tools/backend-test.mjs",
+    "e2e:accounts": "node tools/accounts-e2e.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
@@ -30,6 +31,7 @@
     "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.1",
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@sentry/browser": "^11.29.0",
+    "@supabase/supabase-js": "^2.121.0",
     "chess.js": "^1.4.0",
     "cm-chessboard": "^8.15.8",
     "stockfish": "^19.0.2",

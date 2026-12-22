@@ -16,6 +16,8 @@ import type { MoveRow } from './engine/review';
 import { thinkMoves, thinkProfile, fastFor, type ThinkProfile } from './stats/think';
 import { pausePositions, type PausePosition } from './train/pause';
 import { forgetLiveTrain } from './train/state';
+import { currentLimits } from './account/session';
+import { FREE_LIMITS, PRO_LIMITS } from './account/plan';
 
 export const REVIEW_GAMES = 50;
 export const REVIEW_DEPTH = 12;
@@ -28,6 +30,8 @@ const MIN_PLIES = 16;
 interface Cached {
   games: Game[];
   fetchedAt: number;
+  /** Lichess: the whole history is in (no first-load cap was hit). chess.com always fetches everything. */
+  complete?: boolean;
 }
 
 /** A mistake worth drilling, stored slim (no PGN) so the review cache stays small. */
@@ -78,6 +82,8 @@ export async function loadGames(
 
   const old = cached?.games ?? [];
   const lastEnd = old.reduce((m, g) => Math.max(m, g.end), 0);
+  // chess.com always returns the whole archive; a Lichess first load may have been capped
+  let complete = site === 'chesscom' ? true : cached?.complete ?? false;
   let fresh: Game[];
   if (site === 'chesscom') {
     const sinceMonth = lastEnd ? new Date(lastEnd).toISOString().slice(0, 7) : undefined;
@@ -89,17 +95,29 @@ export async function loadGames(
       }),
     });
   } else {
+    const cap = currentLimits().lichessMax;
     fresh = await fetchLichess(name, {
       since: lastEnd ? lastEnd + 1 : undefined,
-      max: lastEnd ? undefined : LICHESS_MAX,
-      onProgress: (p) => opts.onProgress({ done: null, games: old.length + p.games, label: lastEnd ? 'Downloading new games' : `Downloading your last ${LICHESS_MAX.toLocaleString('en-US')} games (Lichess sends about 20 a second)` }),
+      max: lastEnd || cap === null ? undefined : cap,
+      onProgress: (p) => opts.onProgress({ done: null, games: old.length + p.games, label: lastEnd ? 'Downloading new games' : cap ? `Downloading your last ${cap.toLocaleString('en-US')} games (Lichess sends about 20 a second)` : 'Downloading your whole history (Lichess sends about 20 games a second)' }),
     });
+    if (!lastEnd) complete = cap === null || fresh.length < cap;
+    // Pro: the rest of a history that a free first load capped, fetched backwards from the oldest game
+    if (cap === null && !complete && old.length) {
+      const oldest = old.reduce((m, g) => Math.min(m, g.end), Infinity);
+      const older = await fetchLichess(name, {
+        until: oldest - 1,
+        onProgress: (p) => opts.onProgress({ done: null, games: old.length + fresh.length + p.games, label: 'Downloading your older games (Lichess sends about 20 a second)' }),
+      });
+      fresh = [...fresh, ...older];
+      complete = true;
+    }
   }
   const byId = new Map(old.map((g) => [g.id, g]));
   for (const g of fresh) byId.set(g.id, g);
   const games = [...byId.values()].sort((a, b) => a.end - b.end);
   const fetchedAt = Date.now();
-  await setItem(key(site, name), { games, fetchedAt } satisfies Cached);
+  await setItem(key(site, name), { games, fetchedAt, complete } satisfies Cached);
   return { games, fetchedAt, fromCache: false };
 }
 
@@ -138,7 +156,7 @@ export function history(games: readonly Game[]): History {
 }
 
 /** The most recent games of the main time class that are long enough to say something. */
-export function pickForReview(games: readonly Game[], h: History, n = REVIEW_GAMES): Game[] {
+export function pickForReview(games: readonly Game[], h: History, n = currentLimits().reviewGames): Game[] {
   return games
     .filter((g) => g.timeClass === h.mainTimeClass && g.pgn && g.plies >= MIN_PLIES)
     .slice(-n);
@@ -155,12 +173,26 @@ const REVIEW_SCHEMA = 'r1';
 /** Per-player key prefix in the "reviews" store (cleared together with the player). */
 export const reviewPrefix = (site: Source, name: string) => `${key(site, name)}:`;
 
-function moveCache(site: Source, name: string): MoveCache {
-  const k = (id: string) => `${reviewPrefix(site, name)}m:${REVIEW_DEPTH}:${REVIEW_SCHEMA}:${id}`;
+/** Free and Pro review at different depths; each depth's reviews are stored under their own keys. */
+const ALL_DEPTHS = [PRO_LIMITS.reviewDepth, FREE_LIMITS.reviewDepth];
+
+/**
+ * Stored reviews at the current plan's depth. With anyDepth, a game reviewed at another depth counts too
+ * (deepest first): the Games list and viewer show it, while the deep review re-runs it at its own depth.
+ */
+function moveCache(site: Source, name: string, opts: { anyDepth?: boolean } = {}): MoveCache {
+  const depth = currentLimits().reviewDepth;
+  const k = (id: string, d = depth) => `${reviewPrefix(site, name)}m:${d}:${REVIEW_SCHEMA}:${id}`;
+  const depths = opts.anyDepth ? ALL_DEPTHS : [depth];
   return {
     async getMany(ids) {
-      const got = await getMany<MoveRow[]>(ids.map(k), 'reviews');
-      return new Map(ids.filter((id) => got.has(k(id))).map((id) => [id, got.get(k(id)) as MoveRow[]]));
+      const got = await getMany<MoveRow[]>(depths.flatMap((d) => ids.map((id) => k(id, d))), 'reviews');
+      const out = new Map<string, MoveRow[]>();
+      for (const id of ids) {
+        const d = depths.find((x) => got.has(k(id, x)));
+        if (d !== undefined) out.set(id, got.get(k(id, d)) as MoveRow[]);
+      }
+      return out;
     },
     put: (id, moves) => setItem(k(id), moves, 'reviews'),
   };
@@ -179,27 +211,31 @@ function verdictCache(site: Source, name: string): VerdictCache {
 
 /** The stored engine review of one game, if the deep review or the Games tab has made one. */
 export async function storedReview(site: Source, name: string, game: Game): Promise<GameReview | null> {
-  const moves = (await moveCache(site, name).getMany([game.id])).get(game.id);
+  const moves = (await moveCache(site, name, { anyDepth: true }).getMany([game.id])).get(game.id);
   return moves ? { game, moves } : null;
 }
 
 /** Stored reviews for several games at once (the visible page of the Games list). */
 export async function storedReviews(site: Source, name: string, games: readonly Game[]): Promise<Map<string, GameReview>> {
-  const got = await moveCache(site, name).getMany(games.map((g) => g.id));
+  const got = await moveCache(site, name, { anyDepth: true }).getMany(games.map((g) => g.id));
   return new Map(games.filter((g) => got.has(g.id)).map((g) => [g.id, { game: g, moves: got.get(g.id)! }]));
 }
 
 /** Ids of every game with a stored review (for the Games list). */
 export async function reviewedIds(site: Source, name: string): Promise<Set<string>> {
-  const prefix = `${reviewPrefix(site, name)}m:${REVIEW_DEPTH}:${REVIEW_SCHEMA}:`;
-  return new Set((await keysWithPrefix(prefix, 'reviews')).map((k) => k.slice(prefix.length)));
+  const ids = new Set<string>();
+  for (const d of ALL_DEPTHS) {
+    const prefix = `${reviewPrefix(site, name)}m:${d}:${REVIEW_SCHEMA}:`;
+    for (const k of await keysWithPrefix(prefix, 'reviews')) ids.add(k.slice(prefix.length));
+  }
+  return ids;
 }
 
 /** Review one game now (Games tab), stored exactly like the deep review's so the two share it. */
 export async function reviewOneGame(
   site: Source, name: string, game: Game, engine: Analyzer, onPosition?: () => void,
 ): Promise<GameReview> {
-  const r = await reviewGame(game, engine, { depth: REVIEW_DEPTH, onPosition });
+  const r = await reviewGame(game, engine, { depth: currentLimits().reviewDepth, onPosition });
   await moveCache(site, name).put(game.id, r.moves);
   return r;
 }
@@ -214,7 +250,7 @@ export async function deepReview(
   if (cached && cached.ids.join() === ids.join() && cached.candidates && cached.conversions && cached.think && cached.pause) return cached;
 
   // only games without a stored review go to the engine
-  const reviews = await reviewWithCache(games, (g) => reviewGame(g, engine, { depth: REVIEW_DEPTH }), moveCache(site, name), {
+  const reviews = await reviewWithCache(games, (g) => reviewGame(g, engine, { depth: currentLimits().reviewDepth }), moveCache(site, name), {
     onProgress: (done, total) => onProgress({ phase: 'review', done, total }),
     isCancelled,
   });
