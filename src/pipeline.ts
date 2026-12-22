@@ -7,13 +7,15 @@ import { reviewGame } from './engine/review';
 import { buildPatterns, type Patterns } from './engine/patterns';
 import { verifyMoments, type VerifiedMoment } from './engine/verify';
 import type { Analyzer } from './engine/uci';
-import { getItem, getMany, persistStorage, setItem } from './store';
+import { deletePrefix, getItem, getMany, persistStorage, setItem } from './store';
+import { parsePlayers, removePlayer, upsertPlayer, type PlayerEntry } from './players';
 import { reviewWithCache, verifyWithCache, type MoveCache, type Verdict, type VerdictCache } from './engine/review-cache';
 import { deckCandidates } from './train/cards';
 import { conversionStarts, type ConversionStart } from './train/conversion';
 import type { MoveRow } from './engine/review';
 import { thinkMoves, thinkProfile, fastFor, type ThinkProfile } from './stats/think';
 import { pausePositions, type PausePosition } from './train/pause';
+import { forgetLiveTrain } from './train/state';
 
 export const REVIEW_GAMES = 50;
 export const REVIEW_DEPTH = 12;
@@ -60,12 +62,19 @@ export interface FetchProgress {
   label: string;
 }
 
+export interface Loaded {
+  games: Game[];
+  fetchedAt: number;
+  /** true when the games came straight from this browser's cache, without asking the site */
+  fromCache: boolean;
+}
+
 /** Load games, using the cache and fetching only what's new when one exists. */
 export async function loadGames(
   site: Source, name: string, opts: { refresh: boolean; onProgress: (p: FetchProgress) => void },
-): Promise<Game[]> {
+): Promise<Loaded> {
   const cached = await getItem<Cached>(key(site, name));
-  if (cached && !opts.refresh) return cached.games;
+  if (cached && !opts.refresh) return { games: cached.games, fetchedAt: cached.fetchedAt ?? 0, fromCache: true };
 
   const old = cached?.games ?? [];
   const lastEnd = old.reduce((m, g) => Math.max(m, g.end), 0);
@@ -89,8 +98,39 @@ export async function loadGames(
   const byId = new Map(old.map((g) => [g.id, g]));
   for (const g of fresh) byId.set(g.id, g);
   const games = [...byId.values()].sort((a, b) => a.end - b.end);
-  await setItem(key(site, name), { games, fetchedAt: Date.now() } satisfies Cached);
-  return games;
+  const fetchedAt = Date.now();
+  await setItem(key(site, name), { games, fetchedAt } satisfies Cached);
+  return { games, fetchedAt, fromCache: false };
+}
+
+const PLAYERS_KEY = 'players';
+
+/** Recent players, newest first. Falls back to the last player of a pre-v0.4 build if their games are cached. */
+export async function recentPlayers(legacy?: { site: Source; name: string }): Promise<PlayerEntry[]> {
+  const list = parsePlayers(await getItem<unknown>(PLAYERS_KEY));
+  if (list.length || !legacy?.name) return list;
+  const cached = await getItem<Cached>(key(legacy.site, legacy.name));
+  if (!cached?.games?.length) return [];
+  const fetchedAt = cached.fetchedAt ?? 0;
+  return [{ site: legacy.site, name: legacy.name, games: cached.games.length, fetchedAt, lastOpened: fetchedAt }];
+}
+
+export async function rememberPlayer(site: Source, name: string, loaded: Pick<Loaded, 'games' | 'fetchedAt'>): Promise<void> {
+  const list = parsePlayers(await getItem<unknown>(PLAYERS_KEY));
+  await setItem(PLAYERS_KEY, upsertPlayer(list, { site, name, games: loaded.games.length, fetchedAt: loaded.fetchedAt, lastOpened: Date.now() }));
+}
+
+/** Delete everything stored for one player: games, reviews, training progress. */
+export async function forgetPlayer(site: Source, name: string): Promise<void> {
+  const k = key(site, name);
+  await Promise.all([
+    deletePrefix(k, { exact: true }),
+    deletePrefix(`${k}:`),
+    deletePrefix(reviewPrefix(site, name), { store: 'reviews' }),
+  ]);
+  forgetLiveTrain(site, name);
+  const list = parsePlayers(await getItem<unknown>(PLAYERS_KEY));
+  await setItem(PLAYERS_KEY, removePlayer(list, site, name));
 }
 
 export function history(games: readonly Game[]): History {

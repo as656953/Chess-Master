@@ -1,14 +1,15 @@
 import './styles.css';
 import type { Game, Source } from './types';
-import { deepReview, history, loadGames, pickForReview, LICHESS_MAX, type Review } from './pipeline';
-import { renderReport, reviewProgressHtml, header } from './report/render';
+import { deepReview, history, loadGames, pickForReview, recentPlayers, rememberPlayer, forgetPlayer, LICHESS_MAX, type Loaded, type Review } from './pipeline';
+import { isStale, timeAgo, type PlayerEntry } from './players';
+import { renderReport, reviewProgressHtml, header, SITE_NAME } from './report/render';
 import { renderTrain, ensureDeck } from './train/view';
 import { leaveTrain } from './train/drills';
 import { boardHtml } from './report/board';
 import { createBrowserEngine } from './engine/browser';
 import type { UciEngine } from './engine/uci';
 import { UserNotFoundError, SiteError, checkUsername } from './ingest/common';
-import { esc } from './report/format';
+import { esc, int } from './report/format';
 
 const app = document.getElementById('app') as HTMLElement;
 let engine: UciEngine | null = null;
@@ -44,6 +45,7 @@ function landing(error = '') {
         <div class="row"><input id="username" name="username" autocomplete="username" spellcheck="false" autocapitalize="off" required placeholder="Your username" value="${esc(last.name)}"><button type="submit">Analyze my games</button></div>
         <p class="err" role="alert">${esc(error)}</p>
       </form>
+      <div id="recent" class="recent"></div>
       <p class="small mut">Free. No sign-up. Your games are public on chess.com and Lichess; nothing is stored anywhere but this browser.</p>
     </div>
     <div class="demo">${boardHtml(DEMO_FEN, 'white', { played: ['d2', 'f1'], best: ['e3', 'e4'] }, 'Example position')}</div>
@@ -60,10 +62,52 @@ function landing(error = '') {
       (form.querySelector('.err') as HTMLElement).textContent = (err as Error).message;
       return;
     }
-    writePrefs({ site, name });
-    void start(site, name, false);
+    open(site, name);
   });
   (document.getElementById('username') as HTMLInputElement).focus();
+  void fillRecent(last);
+}
+
+/** Open a player chosen on the start screen. */
+function open(site: Source, name: string) {
+  writePrefs({ site, name });
+  setPicking(false);
+  void start(site, name, false);
+}
+
+/** "Continue" cards for players already saved in this browser. */
+async function fillRecent(last: Prefs) {
+  const list = (await recentPlayers(last)).filter((p) => validName(p.name));
+  const slot = document.getElementById('recent');
+  if (!slot?.isConnected || !list.length) return;
+  slot.innerHTML = `<h2 class="recent-h">Continue where you left off</h2>
+    <ul class="players">${list.map((p, i) => playerCard(p, i)).join('')}</ul>`;
+  slot.querySelectorAll<HTMLButtonElement>('[data-open]').forEach((b) => b.addEventListener('click', () => {
+    const p = list[Number(b.dataset.open)];
+    open(p.site, p.name);
+  }));
+  slot.querySelectorAll<HTMLButtonElement>('[data-rm]').forEach((b) => b.addEventListener('click', async () => {
+    const p = list[Number(b.dataset.rm)];
+    if (!confirm(`Remove ${p.name} from this browser? Their saved games, review and training progress will be deleted.`)) return;
+    await forgetPlayer(p.site, p.name);
+    if (readPrefs().name.toLowerCase() === p.name.toLowerCase()) writePrefs({ site: p.site, name: '' });
+    slot.innerHTML = '';
+    void fillRecent(readPrefs());
+  }));
+}
+
+function playerCard(p: PlayerEntry, i: number): string {
+  return `<li class="player">
+    <button type="button" class="player-open" data-open="${i}">
+      <strong>${esc(p.name)}</strong>
+      <span class="small mut">${SITE_NAME[p.site]} · ${int(p.games)} games · updated ${timeAgo(p.fetchedAt)}</span>
+    </button>
+    <button type="button" class="ghost player-rm" data-rm="${i}" aria-label="Remove ${esc(p.name)} and their saved data">Remove</button>
+  </li>`;
+}
+
+function validName(name: string): boolean {
+  try { checkUsername(name); return true; } catch { return false; }
 }
 
 function loading(name: string, site: Source) {
@@ -73,15 +117,15 @@ function loading(name: string, site: Source) {
     <p class="small mut" id="fetch-text">Looking up player</p></div>
     <button type="button" class="ghost" id="cancel">Cancel</button>
   </div></main>`;
-  document.getElementById('cancel')?.addEventListener('click', () => landing());
+  document.getElementById('cancel')?.addEventListener('click', () => { setPicking(true); landing(); });
 }
 
 async function start(site: Source, name: string, refresh: boolean) {
   const id = ++runId;
   loading(name, site);
-  let games: Game[];
+  let loaded: Loaded;
   try {
-    games = await loadGames(site, name, {
+    loaded = await loadGames(site, name, {
       refresh,
       onProgress: (p) => {
         if (id !== runId) return;
@@ -100,12 +144,20 @@ async function start(site: Source, name: string, refresh: boolean) {
     return;
   }
   if (id !== runId) return;
-  if (!games.length) {
+  if (!loaded.games.length) {
     landing(`No finished standard games found for ${name}.`);
     return;
   }
+  void rememberPlayer(site, name, loaded);
+  show(site, name, loaded.games, null);
+  await runReview(id, site, name, loaded.games);
+  // shown from this browser's cache: now quietly ask the site for anything played since
+  if (id === runId && loaded.fromCache && isStale(loaded.fetchedAt)) await topUp(id, site, name, loaded.games.length);
+}
+
+/** Deep review (incremental: only games not reviewed before go to the engine), then the Train deck. */
+async function runReview(id: number, site: Source, name: string, games: Game[]) {
   const h = history(games);
-  show(site, name, games, null);
   const pick = pickForReview(games, h);
   if (!pick.length) {
     const slot = document.getElementById('review-slot');
@@ -132,6 +184,43 @@ async function start(site: Source, name: string, refresh: boolean) {
     const slot = document.getElementById('review-slot');
     if (slot && id === runId) slot.innerHTML = '<div class="wrap"><p class="err">The engine couldn’t finish in this browser. The history report above is still complete.</p></div>';
   }
+}
+
+/** Background refresh for a cached player: fetch only new games, re-review only those, then say so. */
+async function topUp(id: number, site: Source, name: string, before: number) {
+  let loaded: Loaded;
+  try {
+    loaded = await loadGames(site, name, { refresh: true, onProgress: () => {} });
+  } catch (e) {
+    console.warn('Background refresh failed; showing saved games', e);
+    return;
+  }
+  if (id !== runId) return;
+  void rememberPlayer(site, name, loaded);
+  const added = loaded.games.length - before;
+  if (added <= 0) return;
+  if (current) current = { ...current, games: loaded.games };
+  toast(`${int(added)} new ${added === 1 ? 'game' : 'games'} since your last visit. Updating your report…`);
+  await runReview(id, site, name, loaded.games);
+  if (id === runId) toast('Report updated with your latest games.');
+}
+
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+
+function toast(msg: string) {
+  let el = document.getElementById('toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'toast';
+    el.className = 'toast';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    document.body.append(el);
+  }
+  el.textContent = msg;
+  el.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('on'), 6000);
 }
 
 function show(site: Source, name: string, games: Game[], review: Review | null) {
@@ -163,7 +252,7 @@ function show(site: Source, name: string, games: Game[], review: Review | null) 
 
 function bindHeader(site: Source, name: string) {
   document.getElementById('refresh')?.addEventListener('click', () => void start(site, name, true));
-  document.getElementById('restart')?.addEventListener('click', () => { history_replace(''); landing(); });
+  document.getElementById('restart')?.addEventListener('click', () => { setPicking(true); history_replace(''); landing(); });
 }
 
 function history_replace(hash: string) {
@@ -219,15 +308,31 @@ function saveSignup(email: string) {
   }
 }
 
-// A refresh on #report / #train reopens the last player from the browser cache instead of the start screen.
-const resume = readPrefs();
-if ((location.hash === '#report' || location.hash === '#train') && resume.name) {
-  try {
-    checkUsername(resume.name);
-    void start(resume.site, resume.name, false);
-  } catch {
-    landing();
+/** Set when the user asked for the start screen, so a reload this session doesn't jump back into a report. */
+function setPicking(on: boolean) {
+  try { if (on) sessionStorage.setItem('cc:pick', '1'); else sessionStorage.removeItem('cc:pick'); } catch { /* storage unavailable */ }
+}
+
+function isPicking(): boolean {
+  try { return sessionStorage.getItem('cc:pick') === '1'; } catch { return false; }
+}
+
+/** Returning visitors go straight to their last report, from this browser's cache. */
+async function boot() {
+  const last = readPrefs();
+  if ((location.hash === '#report' || location.hash === '#train') && validName(last.name)) {
+    void start(last.site, last.name, false);
+    return;
   }
-} else {
+  if (!isPicking()) {
+    const p = (await recentPlayers(last)).find((x) => validName(x.name));
+    if (p) {
+      writePrefs({ site: p.site, name: p.name });
+      void start(p.site, p.name, false);
+      return;
+    }
+  }
   landing();
 }
+
+void boot();

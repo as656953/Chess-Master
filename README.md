@@ -25,7 +25,7 @@ Product context and research: the "Chess coach app brief" artifact.
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # vitest: 91 tests, including the real WASM engine under Node
+npm test           # vitest: 182 tests, including the real WASM engine under Node
 npm run build      # tsc + vite build -> dist/ (static; any host works)
 ```
 
@@ -37,6 +37,8 @@ src/stats/     engine-free history stats
 src/engine/    UCI client, per-move review, cross-game patterns, deep re-check
 src/report/    habits, explanations, board, HTML rendering
 src/pipeline.ts  fetch -> cache (IndexedDB) -> stats -> review
+src/store.ts     IndexedDB v2: 'kv' (games, summaries, training) + 'reviews' (one engine review per game)
+src/players.ts   recent players, background-refresh window
 public/engine/   stockfish-19-lite-single.{js,wasm} (copied from the `stockfish` npm package)
 reference/       the Python prototype the TS port was checked against
 ```
@@ -55,6 +57,12 @@ node tools/build-puzzles.ts             # -> public/puzzles/ (~42k puzzles, 611 
 Python prototype's output (`reference/*.json`) on a real account's games. The fixtures live in
 `tests/fixtures/golden/`, which is gitignored (it's one player's full history). Without the
 fixtures these tests skip.
+
+## Caching
+
+- A returning visitor goes straight to their last report from the browser cache; the start screen lists saved players with Continue / Remove.
+- Games older than 10 minutes are topped up in the background (only games since the last fetch), with a toast when new ones arrive.
+- Each game's engine review and each depth-18 re-check is stored on its own, so one new game costs one engine run, not fifty.
 
 ## Known limits (v0)
 

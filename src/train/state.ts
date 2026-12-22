@@ -34,6 +34,11 @@ const key = (site: Source, name: string) => `${site}:${name.toLowerCase()}:train
  */
 const live = new Map<string, Promise<TrainState>>();
 
+/** Drop the in-memory copy after the player's data is deleted, so a stale object can't be saved back. */
+export function forgetLiveTrain(site: Source, name: string): void {
+  live.delete(key(site, name));
+}
+
 export function loadTrain(site: Source, name: string, startRating: number): Promise<TrainState> {
   const k = key(site, name);
   let p = live.get(k);

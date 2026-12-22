@@ -352,3 +352,20 @@ button.ghost kbd { background: rgba(255, 255, 255, .12); }
 .habit h3 { color: var(--ink); }
 .rule-box { border-left: 0; border: 1px solid var(--acc-sh); }
 .stop-rule { margin: 24px 0 0; }
+
+/* continue where you left off (landing) */
+.recent:empty { display: none; }
+.recent { margin: 8px 0 18px; }
+.recent-h { font-size: 15px; font-weight: 700; color: var(--mut); text-transform: uppercase; letter-spacing: 0.06em; margin: 0 0 8px; }
+.players { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.player { display: flex; gap: 8px; align-items: stretch; }
+.player-open { flex: 1; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; text-align: left; background: var(--panel-2); color: var(--ink); box-shadow: 0 3px 0 var(--sunk); padding: 10px 16px; min-height: 56px; }
+.player-open:hover { background: #4a4744; }
+.player-open strong { font-size: 17px; }
+.player-open .small { font-weight: 500; }
+.player-rm { font-weight: 600; padding: 0 14px; }
+
+/* toast */
+.toast { position: fixed; left: 50%; bottom: 20px; transform: translate(-50%, 16px); max-width: min(560px, calc(100vw - 32px)); padding: 12px 18px; border-radius: 8px; background: var(--panel-2); color: var(--ink); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); border-left: 4px solid var(--acc); opacity: 0; pointer-events: none; transition: opacity 200ms ease, transform 200ms ease; z-index: 50; }
+.toast.on { opacity: 1; transform: translate(-50%, 0); }
+@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }

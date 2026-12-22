@@ -9,7 +9,7 @@ import { explainMoment } from './explain';
 import { esc, int, monthYear, pawns, clockText } from './format';
 import { thinkSection } from './think';
 
-const SITE_NAME: Record<Source, string> = { chesscom: 'chess.com', lichess: 'Lichess' };
+export const SITE_NAME: Record<Source, string> = { chesscom: 'chess.com', lichess: 'Lichess' };
 
 interface Ctx {
   site: Source;
