@@ -102,3 +102,22 @@ describe('think habit (Clock Sense)', async () => {
     expect(pickHabits(h, p, 3, think).some((x) => x.id === 'think')).toBe(false);
   });
 });
+
+describe('habit figures (the big number on each report row)', () => {
+  it('every habit carries a figure, and the opening habit names its line', () => {
+    const h = history({
+      timeTrouble: { blitz: { games: 1000, hitUnder10s: 400, share: 0.4, scoreWhenLow: 25, scoreWhenNot: 65, low: wdl(400, 25), notLow: wdl(600, 65) } },
+      openings: [{ color: 'black', name: 'Sicilian Defense', n: 80, W: 0, D: 0, L: 0, score: 38 }],
+      tilt: { afterLoss: wdl(300, 40), afterWin: wdl(300, 55) },
+    });
+    const p = patterns({
+      thrown: 9, gamesWithHungPiece: 12, oppBlunders: 40, missedPunish: 20,
+      byPhase: { middlegame: { moves: 900, acpl: 50, blunders: 9, blunderRate: 1 }, endgame: { moves: 300, acpl: 70, blunders: 9, blunderRate: 3 } },
+    });
+    const all = pickHabits(h, p, 99);
+    expect(all.map((x) => x.id).sort()).toEqual(['clock', 'conversion', 'endgame', 'hanging', 'opening', 'punish', 'tilt']);
+    for (const x of all) expect(x.figure?.value, x.id).toBeTruthy();
+    expect(all.find((x) => x.id === 'clock')!.figure!.value).toBe('−40');
+    expect(all.find((x) => x.id === 'opening')!.opening).toEqual({ name: 'Sicilian Defense', color: 'black' });
+  });
+});

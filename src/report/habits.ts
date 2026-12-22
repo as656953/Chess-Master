@@ -4,6 +4,7 @@
  * candidates are comparable. Every sentence quotes the player's own numbers.
  */
 import type { History } from '../stats/history';
+import type { Color } from '../types';
 import type { Patterns } from '../engine/patterns';
 import { thinkSignal, type ThinkProfile } from '../stats/think';
 import { stopRule, type StopRule } from '../stats/stoprule';
@@ -17,6 +18,10 @@ export interface Habit {
   /** one short drill for the 2-week plan */
   drill: string;
   severity: number;
+  /** the one number that proves it, shown large on the report */
+  figure?: { value: string; label: string };
+  /** for the opening habit: the line to repair */
+  opening?: { name: string; color: Color };
 }
 
 const MIN_OPENING_GAMES = 25;
@@ -50,6 +55,7 @@ export function pickHabits(h: History, p: Omit<Patterns, 'worst'> | null, max = 
       body: `${pct((100 * think.fastCritical) / Math.max(1, think.timedCritical))} of the moments where only one move held got less than ${think.fast} seconds from you, and you went wrong in ${pct(sig.fastRate * 100)} of those, against ${pct(sig.slowRate * 100)} when you took your time. Save your thinking for positions with checks, captures and threats on the board, and play the obvious moves fast.`,
       drill: 'Play “Pause or play?” in the Train tab three times a week: your own positions, some critical, some routine.',
       severity: (think.fastCriticalErrors / p.games) * 0.5,
+      figure: { value: pct((100 * think.fastCritical) / Math.max(1, think.timedCritical)), label: `of your only-move moments got under ${think.fast} s` },
     });
   }
   const tt = h.timeTrouble[h.mainTimeClass];
@@ -64,6 +70,7 @@ export function pickHabits(h: History, p: Omit<Patterns, 'worst'> | null, max = 
       // Measured on the whole history (the most reliable sample) and usually the root cause of the
       // engine-found habits (blunders cluster under 2:00), so a strong clock effect always leads.
       severity: tt.share >= 0.15 && tt.scoreWhenNot - tt.scoreWhenLow >= 15 ? Math.max(lost, 1) : lost,
+      figure: { value: `−${Math.round(tt.scoreWhenNot - tt.scoreWhenLow)}`, label: 'points of score once under 10 s' },
     });
   }
 
@@ -76,6 +83,7 @@ export function pickHabits(h: History, p: Omit<Patterns, 'worst'> | null, max = 
         body: `In ${p.gamesWithHungPiece} of your last ${p.games} games you left a piece where it could be taken${big ? ` (${big} times it was a rook or queen)` : ''}. Before every move, ask: can this piece be captured, and is it on a line with an enemy piece behind one of mine?`,
         drill: '10 minutes a day of puzzles themed “hanging piece” and “discovered attack”.',
         severity: (p.gamesWithHungPiece / p.games) * 0.75,
+        figure: { value: `${p.gamesWithHungPiece}/${p.games}`, label: 'recent games with a piece left hanging' },
       });
     }
     if (p.thrown) {
@@ -85,6 +93,7 @@ export function pickHabits(h: History, p: Omit<Patterns, 'worst'> | null, max = 
         body: `${p.thrown} of your last ${p.games} games were won positions (+3 or better) that you didn't win. At +3, trade pieces, especially queens, keep your king safe and push passed pawns. Don't hunt for mate.`,
         drill: 'Twice a week, replay one of your won-but-not-won positions against the computer until you convert it.',
         severity: (p.thrown / p.games) * 0.6,
+        figure: { value: String(p.thrown), label: `won positions not won, last ${p.games} games` },
       });
     }
     if (p.oppBlunders >= 10 && p.missedPunish / p.oppBlunders >= 0.25) {
@@ -95,6 +104,7 @@ export function pickHabits(h: History, p: Omit<Patterns, 'worst'> | null, max = 
         drill: 'In every game this week, pause one second after each opponent move and name what changed.',
         // counted per move, not per game, and overlaps the other habits: weight it low
         severity: Math.min(1, p.missedPunish / p.games) * 0.1,
+        figure: { value: pct((100 * p.missedPunish) / p.oppBlunders), label: 'of their blunders went unpunished' },
       });
     }
     const eg = p.byPhase.endgame, mg = p.byPhase.middlegame;
@@ -105,6 +115,7 @@ export function pickHabits(h: History, p: Omit<Patterns, 'worst'> | null, max = 
         body: `You blunder ${eg.blunderRate.toFixed(1)} times per 100 endgame moves, against ${mg.blunderRate.toFixed(1)} in the middlegame. King activity and passed pawns decide endgames: bring the king in first.`,
         drill: 'Three basic endgames a week (king and pawn, rook endings) on Lichess practice.',
         severity: (eg.blunders / p.games) * 0.3,
+        figure: { value: eg.blunderRate.toFixed(1), label: 'blunders per 100 endgame moves' },
       });
     }
   }
@@ -117,6 +128,8 @@ export function pickHabits(h: History, p: Omit<Patterns, 'worst'> | null, max = 
       body: `As ${weak.color} in the ${weak.name} you score ${pct(weak.score)} over ${weak.n} games. Learn one solid plan for it, or switch to a line you score better in.`,
       drill: `Watch one short video on the ${weak.name} and play it in your next five games.`,
       severity: (((50 - weak.score) / 100) * weak.n) / h.total,
+      figure: { value: pct(weak.score), label: `as ${weak.color} in ${weak.n} games` },
+      opening: { name: weak.name, color: weak.color },
     });
   }
 
@@ -132,6 +145,7 @@ export function pickHabits(h: History, p: Omit<Patterns, 'worst'> | null, max = 
         : `Right after a loss you score ${pct(afterLoss.score)}; right after a win, ${pct(afterWin.score)}. Two losses in a row means a 10-minute break.`,
       drill: `Set a rule: ${k === 1 ? 'a loss' : `${NUM[k]} losses in a row`} ends the session.`,
       severity: (((afterWin.score - afterLoss.score) / 100) * afterLoss.n) / h.total,
+      figure: { value: pct(rule?.scoreAfter ?? afterLoss.score), label: rule ? `score after ${rule.afterLosses === 1 ? 'a loss' : `${rule.afterLosses} losses in a row`}` : 'score right after a loss' },
     });
   }
 

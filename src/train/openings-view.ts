@@ -3,7 +3,7 @@ import type { Color, Game } from '../types';
 import { esc } from '../report/format';
 import { getItem, setItem } from '../store';
 import { buildTree, resultDrops, mainLine, bookName, userDecisions, type Book } from '../openings/tree';
-import { judgeDecision, openingCards, numbered, puzzleTagsFor, type DecisionVerdict } from '../openings/repertoire';
+import { judgeDecision, openingCards, numbered, puzzleTagsFor, openingTagFor, type DecisionVerdict } from '../openings/repertoire';
 import { loadTrain, saveTrain } from './state';
 import type { TrainCtx } from './view';
 import { claimView, alive } from './drills';
@@ -25,7 +25,7 @@ async function loadBook(): Promise<Book> {
 }
 
 let puzzleIndex: { openings: string[] } | null = null;
-async function openingPuzzleTag(name: string): Promise<string | null> {
+async function shippedOpeningTags(): Promise<Set<string>> {
   if (!puzzleIndex) {
     try {
       const res = await fetch(`${import.meta.env.BASE_URL}puzzles/index.json`);
@@ -34,8 +34,17 @@ async function openingPuzzleTag(name: string): Promise<string | null> {
       puzzleIndex = { openings: [] };
     }
   }
-  const have = new Set(puzzleIndex!.openings);
+  return new Set(puzzleIndex!.openings);
+}
+
+async function openingPuzzleTag(name: string): Promise<string | null> {
+  const have = await shippedOpeningTags();
   return puzzleTagsFor(name).find((t) => have.has(t)) ?? null;
+}
+
+/** Puzzle shard for an opening family as the report names it ("Caro Kann Defense Advance"). */
+export async function openingTagForFamily(family: string): Promise<string | null> {
+  return openingTagFor(family, [...(await shippedOpeningTags())]);
 }
 
 type Verdicts = (DecisionVerdict & { n: number; score: number })[];

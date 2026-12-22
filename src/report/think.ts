@@ -64,8 +64,7 @@ export function thinkSection(p: ThinkProfile | undefined): string {
     [String(p.slowRoutine), `long thinks (${p.fast * 3}s+) on routine moves`],
   ];
   return `<section class="band" id="think"><div class="wrap">
-    <p class="eyebrow">Clock Sense</p>
-    <h2>Where your time went</h2>
+    <h2>Clock Sense: where your time went</h2>
     ${summary.map((s, i) => `<p class="${i === 0 ? 'lead' : ''}">${esc(s)}</p>`).join('')}
     <div class="figs think-figs">${figs.map(([n, l]) => `<div class="fig"><div class="n">${esc(n)}</div><div class="small mut">${esc(l)}</div></div>`).join('')}</div>
     <div class="rule-box"><strong>Your time rule</strong><p>${esc(budgetRule(p))}</p></div>

@@ -11,11 +11,12 @@ import { pickHabits } from '../report/habits';
 import { buildMistakeDeck } from './deck';
 import { dueCards, loadTrain, saveTrain, streak, todayKey, weakThemes, type TrainState } from './state';
 import { loadThemePool, loadOpeningPuzzles, pickPuzzles, puzzleSide, type Puzzle } from './puzzles';
-import { renderOpenings } from './openings-view';
+import { renderOpenings, openingTagForFamily } from './openings-view';
 import { runPlayout, ENDGAMES } from './play';
 import { playStrengthElo } from './conversion';
 import { runCards, runPuzzles, setFocus, claimView, alive, THEME_LABEL } from './drills';
-import { lessonsFor, type Lesson } from './lessons';
+import { lessonsFor, LESSONS, type Lesson } from './lessons';
+import type { TrainRoute } from '../report/actions';
 import { mergeSnapshot, snapshot } from './progress';
 import type { TrainCard } from './cards';
 import { pickPauseSession, scorePause } from './pause';
@@ -70,7 +71,8 @@ try { localStorage.removeItem('cc:cct'); } catch { /* storage unavailable */ }
 
 // ---------------------------------------------------------------- home
 
-export async function renderTrain(ctx: TrainCtx): Promise<void> {
+/** Train home; with a route (a habit's deep link from the report), the matching drill opens straight away. */
+export async function renderTrain(ctx: TrainCtx, route: TrainRoute | null = null): Promise<void> {
   const rating = mainRating(ctx.h);
   const state = await loadTrain(ctx.site, ctx.name, rating);
   if (!ctx.isCurrent()) return;
@@ -167,23 +169,47 @@ export async function renderTrain(ctx: TrainCtx): Promise<void> {
   on('#start-puzzles', () => void puzzleSession(ctx, state, weights, PUZZLES_PER_SESSION));
   on('#start-speed', () => void speedRound(ctx, state, weights));
   on('#start-pause', () => void pauseSession(ctx, state));
-  on('#open-openings', () => void renderOpenings(ctx, back(ctx), (tag, name, color) => void openingPuzzles(ctx, state, tag, name, color)));
-  on('#start-conv', () => {
+  const startConv = () => {
     const c = convs.find((x) => !state.playouts[x.gameId]?.won) ?? convs[0];
     void playout(ctx, state, c.gameId, {
       fen: c.fen, color: c.color, elo: playStrengthElo(rating), link: c.url, goal: 'convert',
       title: `Won position from move ${c.moveNo}`,
       intro: `You were ${(c.cp / 100).toFixed(1)} up here and didn’t win. Convert it: trade pieces, keep your king safe, push passed pawns.`,
     });
-  });
-  ctx.root.querySelectorAll<HTMLButtonElement>('[data-eg]').forEach((b) => b.addEventListener('click', () => {
-    const e = ENDGAMES.find((x) => x.id === b.dataset.eg)!;
+  };
+  const startEndgame = (e: (typeof ENDGAMES)[number]) =>
     void playout(ctx, state, `eg:${e.id}`, { fen: e.fen, color: 'white', elo: 2000, title: e.title, intro: e.intro, goal: e.goal });
+  const openRepertoire = () => void renderOpenings(ctx, back(ctx), (tag, name, color) => void openingPuzzles(ctx, state, tag, name, color));
+  on('#open-openings', openRepertoire);
+  on('#start-conv', startConv);
+  ctx.root.querySelectorAll<HTMLButtonElement>('[data-eg]').forEach((b) => b.addEventListener('click', () => {
+    startEndgame(ENDGAMES.find((x) => x.id === b.dataset.eg)!);
   }));
   ctx.root.querySelectorAll<HTMLButtonElement>('[data-lesson]').forEach((b) => b.addEventListener('click', () => {
     const l = lessons.find((x) => x.id === b.dataset.lesson)!;
     renderLesson(ctx, state, l);
   }));
+
+  // A deep link from the report. Anything that can't start (no due cards, no data yet) leaves Home on screen.
+  if (route) {
+    switch (route.kind) {
+      case 'speed': void speedRound(ctx, state, weights); break;
+      case 'pause': void pauseSession(ctx, state); break;
+      case 'cards': if (due.length) void cardsSession(ctx, state, due.slice(0, CARDS_PER_SESSION)); break;
+      case 'puzzles': void puzzleSession(ctx, state, weights, PUZZLES_PER_SESSION); break;
+      case 'openings': openRepertoire(); break;
+      case 'conversion': if (convs.length) startConv(); break;
+      case 'endgame': startEndgame(ENDGAMES.find((e) => !state.playouts[`eg:${e.id}`]?.won) ?? ENDGAMES[0]); break;
+      case 'lesson': { const l = LESSONS.find((x) => x.id === route.id); if (l) renderLesson(ctx, state, l); break; }
+      case 'opening': {
+        const tag = await openingTagForFamily(route.family);
+        if (!alive(ctx, token)) return;
+        if (tag) void openingPuzzles(ctx, state, tag, route.family, route.color);
+        else openRepertoire();
+        break;
+      }
+    }
+  }
 
   if (!deckReady && canBuild) await buildDeck(ctx, token);
 }

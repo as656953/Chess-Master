@@ -1,4 +1,8 @@
+import '@fontsource-variable/archivo/standard.css';
+import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
+import '@fontsource-variable/jetbrains-mono/wght.css';
 import './styles.css';
+import './report/report.css';
 import type { Game, Source } from './types';
 import { deepReview, history, loadGames, pickForReview, recentPlayers, rememberPlayer, forgetPlayer, LICHESS_MAX, type Loaded, type Review } from './pipeline';
 import { isStale, timeAgo, type PlayerEntry } from './players';
@@ -10,6 +14,7 @@ import { createBrowserEngine } from './engine/browser';
 import type { UciEngine } from './engine/uci';
 import { UserNotFoundError, SiteError, checkUsername } from './ingest/common';
 import { esc, int } from './report/format';
+import { parseTrainRoute } from './report/actions';
 
 const app = document.getElementById('app') as HTMLElement;
 let engine: UciEngine | null = null;
@@ -224,13 +229,17 @@ function toast(msg: string) {
 }
 
 function show(site: Source, name: string, games: Game[], review: Review | null) {
-  const sameView = current?.site === site && current?.name === name && location.hash === '#train';
+  const onTrain = location.hash === '#train' || location.hash.startsWith('#train/');
+  const route = parseTrainRoute(location.hash);
+  const sameView = current?.site === site && current?.name === name && onTrain;
   current = { site, name, games, review };
   const h = history(games);
   const id = runId;
-  if (location.hash === '#train') {
+  if (onTrain) {
+    // a habit's deep link runs once: the address goes back to #train, so a reload shows Train home
+    if (route) window.history.replaceState(null, '', '#train');
     // don't interrupt a drill in progress when the review finishes in the background
-    if (sameView && document.querySelector('.drill')) return;
+    if (!route && sameView && document.querySelector('.drill')) return;
     leaveTrain();
     app.innerHTML = `<main>${header({ site, name, h }, 'train')}<div id="train-root"></div></main>`;
     bindHeader(site, name);
@@ -239,7 +248,7 @@ function show(site: Source, name: string, games: Game[], review: Review | null) 
       get review() { return current?.name === name ? current.review : review; },
       engine: getEngine, root: document.getElementById('train-root') as HTMLElement,
       isCurrent: () => id === runId && location.hash === '#train' && current?.name === name,
-    });
+    }, route);
     return;
   }
   leaveTrain(); // leaving Train mid-drill: destroy its board / sparring engine
@@ -248,6 +257,17 @@ function show(site: Source, name: string, games: Game[], review: Review | null) 
   if (review) window.scrollTo({ top: scrollY });
   bindHeader(site, name);
   bindSignup();
+  bindJumps();
+}
+
+/** In-page links ("See all fixes") scroll instead of changing the hash, which would re-render the report. */
+function bindJumps() {
+  document.querySelectorAll<HTMLAnchorElement>('a[data-jump]').forEach((a) => a.addEventListener('click', (e) => {
+    const target = document.getElementById(a.dataset.jump ?? '');
+    if (!target) return;
+    e.preventDefault();
+    target.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  }));
 }
 
 function bindHeader(site: Source, name: string) {
@@ -320,7 +340,7 @@ function isPicking(): boolean {
 /** Returning visitors go straight to their last report, from this browser's cache. */
 async function boot() {
   const last = readPrefs();
-  if ((location.hash === '#report' || location.hash === '#train') && validName(last.name)) {
+  if ((location.hash === '#report' || location.hash.startsWith('#train')) && validName(last.name)) {
     void start(last.site, last.name, false);
     return;
   }

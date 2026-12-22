@@ -1,35 +1,54 @@
 :root {
   color-scheme: dark;
-  /* chess.com-like palette (our own values; no chess.com assets) */
+  /* DESIGN.md "Flag Fall": chess.com's room, chess.com's move-grade colours as the meaning scale */
   --bg: #312e2b;
   --panel: #262421;
   --panel-2: #3c3a37;
   --sunk: #1f1e1c;
-  --ink: #ffffff;
-  --mut: #c3c2c1;
   --line: #4b4847;
+  --ink: #f4f2ec;
+  --mut: #c3c2c1;
+  --dim: #a9a59d;
   --lt: #ebecd0;
   --dk: #739552;
+  /* green is for actions only */
   --acc: #81b64c;
   --acc-hi: #95c760;
   --acc-sh: #45753c;
-  --on-acc: #1f1f1f;
+  --on-acc: #1a2412;
+  /* costing you points (blunder red), watch (mistake orange, inaccuracy yellow), keep doing (brilliant teal) */
   --bad: #fa412d;
   --bad-t: #ff6b5a;
+  --leak-bg: #3d2522;
+  --mistake: #ffa459;
+  --watch: #f7c631;
+  --strong: #26c2a3;
+  --strong-bg: #1f3631;
   --ok: #95c760;
-  --best: #81b64c;
+  --best: #3d7bd9;
   --hl: rgba(255, 255, 51, 0.5);
+  /* the hero clock */
+  --lcd: #c5cbb0;
+  --seg: #1c1e16;
+  --seg-lose: #5c130b;
+  --f-display: 'Archivo Variable', 'Arial Narrow', sans-serif;
+  --f-body: 'Atkinson Hyperlegible Next Variable', 'Segoe UI', system-ui, sans-serif;
+  --f-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
+  --f-clock: 'DSEG7', var(--f-mono);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 * { box-sizing: border-box; min-width: 0; }
 html, body { background: var(--bg); }
-body { margin: 0; color: var(--ink); font: 16.5px/1.6 system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; overflow-x: clip; }
+body { margin: 0; color: var(--ink); font: 400 17px/1.55 var(--f-body); font-variant-numeric: tabular-nums; overflow-x: clip; }
+h1, h2, h3 { font-family: var(--f-display); }
 .band { padding-block: clamp(28px, 4vw, 56px); padding-inline: max(5vw, 16px); }
 .alt { background: var(--panel); }
 .wrap { max-width: 1180px; margin: 0 auto; }
 .narrow { max-width: 640px; }
-h1 { font-size: clamp(34px, 5.2vw, 54px); line-height: 1.05; margin: 0 0 16px; font-weight: 800; font-stretch: 112%; letter-spacing: -0.01em; }
-h2 { font-size: clamp(24px, 3vw, 34px); line-height: 1.1; margin: 0 0 14px; font-weight: 800; font-stretch: 110%; }
-h3 { font-size: 18px; margin: 0 0 6px; }
+h1 { font-size: clamp(32px, 4.6vw, 52px); line-height: 1.04; margin: 0 0 16px; font-weight: 820; font-stretch: 118%; letter-spacing: -0.012em; }
+h2 { font-size: clamp(26px, 3vw, 36px); line-height: 1.08; margin: 0 0 16px; font-weight: 820; font-stretch: 116%; letter-spacing: -0.01em; }
+h3 { font-size: 20px; line-height: 1.2; margin: 0 0 6px; font-weight: 800; font-stretch: 108%; }
+@media (max-width: 480px) { h1, h2, h3 { font-stretch: 100%; } }
 p { margin: 0 0 12px; max-width: 68ch; }
 a { color: var(--lt); }
 a:hover { color: var(--acc-hi); }
@@ -106,13 +125,13 @@ input:focus { border-color: var(--acc); outline: none; }
 .sq.l { background: var(--lt); }
 .sq.d { background: var(--dk); }
 .sq.p { box-shadow: inset 0 0 0 4px var(--bad); }
-.sq.b { box-shadow: inset 0 0 0 4px #2f6fd6; }
+.sq.b { box-shadow: inset 0 0 0 4px var(--best); }
 .pw { color: #fdfbf7; -webkit-text-stroke: 1.5px #1b1b1b; paint-order: stroke fill; text-shadow: 0 1px 0 #0004; }
 .pb { color: #141414; }
 .mv { margin: 12px 0 6px; display: flex; gap: 6px; flex-wrap: wrap; }
 .tag { display: inline-block; font-size: 13px; font-weight: 700; padding: 3px 8px; border-radius: 4px; }
 .tag.p { background: var(--bad); color: #fff; }
-.tag.b { background: #2f6fd6; color: #fff; }
+.tag.b { background: var(--best); color: #fff; }
 
 /* habits, plan */
 .habit { border-left: 4px solid var(--bad); padding-left: 14px; }
@@ -257,7 +276,7 @@ h2.group { font-size: 22px; margin: 34px 0 12px; color: var(--mut); font-weight:
 .legend { display: flex; align-items: center; gap: 6px; color: var(--mut); margin-bottom: 6px; }
 .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; }
 .lg-bad { box-shadow: inset 0 0 0 3px var(--bad); }
-.lg-good { box-shadow: inset 0 0 0 3px #2f6fd6; margin-left: 8px; }
+.lg-good { box-shadow: inset 0 0 0 3px var(--best); margin-left: 8px; }
 /* 7. polish */
 h1, h2, h3 { text-wrap: balance; }
 p { text-wrap: pretty; }
@@ -284,10 +303,10 @@ a:visited { color: #d7d8bd; }
 .play-board .cm-chessboard.default.border-type-thin .board .border { stroke: var(--dk); }
 .play-board .cm-chessboard.default .coordinates .coordinate.white { fill: var(--dk); }
 .play-board .cm-chessboard.default .coordinates .coordinate.black { fill: var(--lt); }
-.play-board .cm-chessboard .markers .marker.marker-frame-primary { stroke: #2f6fd6; stroke-width: 3px; }
+.play-board .cm-chessboard .markers .marker.marker-frame-primary { stroke: var(--best); stroke-width: 3px; }
 .play-board .cm-chessboard .markers .marker.marker-frame-danger { stroke: var(--bad); stroke-width: 3px; }
-.play-board .cm-chessboard .arrow-success .arrow-head { fill: #2f6fd6; }
-.play-board .cm-chessboard .arrow-success .arrow-line { stroke: #2f6fd6; }
+.play-board .cm-chessboard .arrow-success .arrow-head { fill: var(--best); }
+.play-board .cm-chessboard .arrow-success .arrow-line { stroke: var(--best); }
 .play-board .cm-chessboard .arrow-danger .arrow-head { fill: var(--bad); }
 .play-board .cm-chessboard .arrow-danger .arrow-line { stroke: var(--bad); }
 .drill-side { background: var(--panel); }
@@ -331,7 +350,7 @@ a:visited { color: #d7d8bd; }
 .dots li.now { border-color: var(--ink); }
 .wrong { margin: 6px 0 10px; }
 .wrong .coach { grid-template-columns: 40px minmax(0, 1fr); }
-kbd { font: 700 11px/1 system-ui, sans-serif; padding: 2px 5px; border-radius: 4px; background: rgba(0, 0, 0, .18); margin-left: 6px; vertical-align: middle; }
+kbd { font: 700 11px/1 var(--f-mono); padding: 2px 5px; border-radius: 4px; background: rgba(0, 0, 0, .18); margin-left: 6px; vertical-align: middle; }
 button.ghost kbd { background: rgba(255, 255, 255, .12); }
 @media (hover: none) { kbd { display: none; } }
 .status.miss { color: var(--bad-t); }
@@ -344,7 +363,7 @@ button.ghost kbd { background: rgba(255, 255, 255, .12); }
 /* blunder counts are a warning, not a success: amber, not green */
 .bars.lt { color: #e8a33d; }
 /* small inline links get a 44px tap area without moving the layout */
-#moments article > a, .strip-fig figcaption a, .drill-side p.small a, .lesson-example a { display: inline-block; padding-block: 13px; margin-block: -13px; }
+#moments article > a, .fix-board figcaption a, .strip-fig figcaption a, .drill-side p.small a, .lesson-example a { display: inline-block; padding-block: 13px; margin-block: -13px; }
 /* .session is 2 columns between ~734px and ~1111px wide: let an odd last card take the whole row */
 @media (min-width: 734px) and (max-width: 1111px) { .session > .block:last-child:nth-child(odd) { grid-column: 1 / -1; } }
 /* habits and rule boxes: a plain panel, not a coloured side stripe */

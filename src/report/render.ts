@@ -2,8 +2,10 @@ import type { Source } from '../types';
 import type { History } from '../stats/history';
 import { LICHESS_MAX, REVIEW_GAMES, type Review, type ReviewProgress } from '../pipeline';
 import { CLOCK_BUCKETS } from '../engine/patterns';
-import { pickHabits, headline, stopRuleText, type Habit } from './habits';
-import { stopRule } from '../stats/stoprule';
+import { pickHabits } from './habits';
+import { poster } from './poster';
+import { fixQueue, plan } from './queue';
+import { routeHref } from './actions';
 import { boardHtml } from './board';
 import { explainMoment } from './explain';
 import { esc, int, monthYear, pawns, clockText } from './format';
@@ -25,13 +27,13 @@ export function renderReport(ctx: Ctx): string {
   const habits = pickHabits(ctx.h, ctx.review?.patterns ?? null, 3, ctx.review?.think ?? null);
   return [
     header(ctx, 'report'),
-    hero(ctx, habits),
-    figures(ctx),
+    poster(ctx.h, habits, !!ctx.review),
     `<section class="band" id="review-slot">${ctx.review ? '' : reviewPlaceholder()}</section>`,
+    fixQueue(ctx.h, habits, ctx.review),
+    ctx.review ? moments(ctx) : '',
     ctx.review ? thinkSection(ctx.review.think) : '',
     ctx.review ? leaks(ctx.review) : '',
-    ctx.review ? moments(ctx) : '',
-    habitsSection(habits, !!ctx.review, stopRuleCard(ctx.h, habits)),
+    figures(ctx),
     openings(ctx.h),
     plan(habits),
     signup(),
@@ -49,23 +51,6 @@ export function header({ site, name, h }: Pick<Ctx, 'site' | 'name' | 'h'>, tab:
   </div></header>`;
 }
 
-function hero({ h }: Ctx, habits: Habit[]): string {
-  const tt = h.timeTrouble[h.mainTimeClass];
-  const panel = tt && tt.hitUnder10s >= 10
-    ? `<div class="panel">
-        <div class="big"><span class="low">${Math.round(tt.scoreWhenLow)}%</span> <span class="vs">vs</span> ${Math.round(tt.scoreWhenNot)}%</div>
-        <p><strong>Your ${esc(h.mainTimeClass)} score when your clock drops under 10 seconds, against when it doesn't.</strong> That happens in ${Math.round(tt.share * 100)}% of your ${esc(h.mainTimeClass)} games.</p>
-        <div class="bars">${bar('Clock stayed ≥\u00a010s', tt.scoreWhenNot, 100, `${tt.scoreWhenNot}%`)}${bar('Clock fell <\u00a010s', tt.scoreWhenLow, 100, `${tt.scoreWhenLow}%`)}</div>
-        <p class="small">Score = wins + half of draws, from the clock times in every game record.</p>
-      </div>`
-    : `<div class="panel"><div class="big">${h.byTimeClass[h.mainTimeClass]?.score ?? 0}%</div><p><strong>Your ${esc(h.mainTimeClass)} score over ${int(h.byTimeClass[h.mainTimeClass]?.n ?? 0)} games.</strong> Not enough clock data for a time-trouble reading.</p></div>`;
-  return `<section class="band"><div class="wrap hero">
-    <div><h1>${esc(headline(habits))}</h1>
-    <p class="lead">${habits.length ? `From ${int(h.total)} games: ${habits.length === 1 ? 'the habit' : `the ${habits.length} habits`} costing you the most points, and a plan to fix ${habits.length === 1 ? 'it' : 'them'}. The Train tab drills them with your own positions.` : 'Your games in numbers.'}</p></div>
-    ${panel}
-  </div></section>`;
-}
-
 function figures({ h, review }: Ctx): string {
   const main = h.byTimeClass[h.mainTimeClass];
   const ratings = h.monthly.map((m) => m.ratings[h.mainTimeClass]).filter((x): x is number => !!x);
@@ -81,8 +66,8 @@ function figures({ h, review }: Ctx): string {
     const p = review.patterns;
     figs.push([String(p.thrown), `won positions (+3) not won, last ${p.games} games`, p.thrown / p.games >= 0.15]);
   }
-  return `<section class="band alt"><div class="wrap figs">${figs.map(([n, l, a]) =>
-    `<div class="fig"><div class="n ${a ? 'a' : ''}">${esc(n)}</div><div class="small mut">${esc(l)}</div></div>`).join('')}</div></section>`;
+  return `<section class="band alt"><div class="wrap"><h2>Your record</h2><div class="figs">${figs.map(([n, l, a]) =>
+    `<div class="fig"><div class="n ${a ? 'a' : ''}">${esc(n)}</div><div class="small mut">${esc(l)}</div></div>`).join('')}</div></div></section>`;
 }
 
 function reviewPlaceholder(): string {
@@ -126,30 +111,15 @@ function moments({ review }: Ctx): string {
   }
   return `<section class="band alt" id="moments"><div class="wrap">
     <h2>${ms.length} moments that decided games</h2>
-    <p>Red is the move you played, green the engine's move, drawn from your side. Each was confirmed by a deeper search before it was shown.</p>
-    <div class="moments">${ms.map((m) => `<article>
+    <p class="mut">Red is the move you played, blue the engine's move, drawn from your side. Each held up under a deeper engine check before it was shown.</p>
+    <div class="film">${ms.map((m) => `<article class="frame">
       ${boardHtml(m.move.fen, m.game.color, { played: [m.move.from, m.move.to], best: m.bestFrom ? [m.bestFrom, m.bestTo] : null }, `Position before move ${m.move.moveNo}`)}
-      <div class="mv"><span class="tag p">You: ${m.move.moveNo}${m.game.color === 'black' ? '…' : '.'} ${esc(m.move.san)}</span>${m.best ? `<span class="tag b">Better: ${esc(m.best)}</span>` : ''}</div>
+      <div class="mv"><span class="grade grade-blunder" title="Blunder"><span aria-hidden="true">??</span><span class="sr">Blunder</span></span><span class="tag p">You: <span class="mono">${m.move.moveNo}${m.game.color === 'black' ? '…' : '.'} ${esc(m.move.san)}</span></span>${m.best ? `<span class="tag b">Better: <span class="mono">${esc(m.best)}</span></span>` : ''}</div>
       <p class="small"><strong>${pawns(m.cpBefore)} → ${pawns(m.cpAfter)}</strong>${m.move.clock !== null ? ` · ${clockText(m.move.clock)} on your clock` : ''} · you were ${m.game.color}</p>
       <p class="small">${esc(explainMoment(m))}</p>
-      ${m.refutation.length ? `<p class="small mut">Their best reply: ${esc(m.refutation.join(' '))}</p>` : ''}
+      ${m.refutation.length ? `<p class="small mut">Their best reply: <span class="mono">${esc(m.refutation.join(' '))}</span></p>` : ''}
       <a class="small" href="${esc(m.game.url)}" target="_blank" rel="noopener">Open the game</a>
     </article>`).join('')}</div></div></section>`;
-}
-
-function habitsSection(habits: Habit[], reviewed: boolean, extra = ''): string {
-  if (!habits.length) return extra ? `<section class="band"><div class="wrap">${extra}</div></section>` : '';
-  return `<section class="band"><div class="wrap"><h2>${habits.length === 1 ? 'The habit' : `${habits.length} habits`} to fix, in this order</h2>
-    <div class="grid2">${habits.map((x, i) => `<div class="habit"><h3>${i + 1} · ${esc(x.title)}</h3><p>${esc(x.body)}</p></div>`).join('')}</div>
-    ${reviewed ? '' : '<p class="small mut">More habits (hung pieces, won games not won) appear when the deep review finishes.</p>'}
-    ${extra}
-  </div></section>`;
-}
-
-function stopRuleCard(h: History, habits: Habit[]): string {
-  const r = h.sessions ? stopRule(h.sessions) : null;
-  if (!r || habits.some((x) => x.id === 'tilt')) return '';
-  return `<div class="rule-box stop-rule"><strong>Your stop rule: ${r.afterLosses === 1 ? 'stop after a loss' : `stop after ${r.afterLosses} losses in a row`}</strong><p>${esc(stopRuleText(r))}</p></div>`;
 }
 
 function openings(h: History): string {
@@ -157,23 +127,14 @@ function openings(h: History): string {
   if (!rows.length) return '';
   return `<section class="band alt"><div class="wrap"><h2>Your openings</h2>
     <p class="small mut">Lines with at least 15 games. 50% is par.</p>
-    <div class="scroll-x"><table><thead><tr><th>Opening</th><th>As</th><th>Games</th><th>Score</th></tr></thead><tbody>
+    <div class="scroll-x"><table><thead><tr><th>Opening</th><th>As</th><th>Games</th><th>Score</th><th><span class="sr">Action</span></th></tr></thead><tbody>
     ${rows.map((o) => {
       const cls = o.score < 45 ? 'acc' : o.score >= 57 ? 'ok' : '';
-      return `<tr><td>${esc(o.name)}</td><td>${o.color}</td><td class="num">${o.n}</td><td class="num">${o.score}%<span class="meter ${cls}"><i style="width:${o.score}%"></i></span></td></tr>`;
+      const drill = o.score < 45 ? `<a class="act" href="${esc(routeHref({ kind: 'opening', family: o.name, color: o.color }))}">Drill it</a>` : '';
+      return `<tr><td>${esc(o.name)}</td><td>${o.color}</td><td class="num">${o.n}</td><td class="num">${o.score}%<span class="meter ${cls}"><i style="width:${o.score}%"></i></span></td><td>${drill}</td></tr>`;
     }).join('')}
     </tbody></table></div>
     <p class="small">Against stronger players (50+ points) you score ${h.ratingGap.vsHigher.score}%; against similar ratings, ${h.ratingGap.vsSimilar.score}%. After a loss you score ${h.tilt.afterLoss.score}%, after a win ${h.tilt.afterWin.score}%.</p>
-  </div></section>`;
-}
-
-function plan(habits: Habit[]): string {
-  if (!habits.length) return '';
-  return `<section class="band"><div class="wrap"><h2>Your two-week plan</h2>
-    <div class="plan">${habits.map((x) => `<div><h3>${esc(x.title)}</h3><p>${esc(x.drill)}</p></div>`).join('')}
-      <div><h3>After each session</h3><p>Open one loss. Find the move where it turned, and write one line: what you missed and how much clock you had.</p></div>
-    </div>
-    <p class="small mut">Come back in two weeks and press “Refresh games” to see if the numbers moved.</p>
   </div></section>`;
 }
 
