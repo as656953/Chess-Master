@@ -27,3 +27,5 @@ dist-ssr
 tests/fixtures/golden/
 .tmp/
 .playwright-mcp/
+test-results/
+playwright-report/

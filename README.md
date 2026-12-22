@@ -26,7 +26,9 @@ Product context and research: the "Chess coach app brief" artifact.
 npm install
 npm run dev        # http://localhost:5173
 npm test           # vitest: 233 tests, including the real WASM engine under Node
-npm run build      # tsc + vite build -> dist/ (static; any host works)
+npm run lint       # oxlint (see below)
+npm run typecheck  # tsc --noEmit
+npm run build      # tsc + vite build -> dist/ (static; any host works; includes the service worker)
 ```
 
 ## Layout
@@ -57,6 +59,14 @@ node tools/build-puzzles.ts             # -> public/puzzles/ (~42k puzzles, 611 
 Python prototype's output (`reference/*.json`) on a real account's games. The fixtures live in
 `tests/fixtures/golden/`, which is gitignored (it's one player's full history). Without the
 fixtures these tests skip.
+
+## Lint
+
+ESLint's TypeScript rules (typescript-eslint) don't support TypeScript 7 yet, so linting uses **oxlint**, which
+parses TypeScript itself. `.oxlintrc.json`: correctness rules are errors, suspicious ones warnings. Turned off on
+purpose: `no-array-sort` (every sort is on a freshly built array), `consistent-function-scoping` (style),
+`no-unassigned-import` (CSS and font imports), `prefer-add-event-listener` and
+`require-post-message-target-origin` (Web Worker messaging), `no-underscore-dangle` (a test hook).
 
 ## Caching
 
