@@ -292,7 +292,7 @@ async function speedRound(ctx: TrainCtx, state: TrainState, weights: { theme: st
   if (!r) return;
   await finish(ctx, state, 'Speed round done.', [
     `${r.solved} of ${r.total} within ${SPEED.seconds} seconds.`,
-    r.solved >= r.total * 0.8 ? 'Fast and accurate. Next time it will feel easy at a lower clock too.' : 'The ones you missed are the patterns to practise until they’re instant.',
+    r.solved >= r.total * 0.8 ? 'Fast and accurate. Next time it will feel easy at a lower clock too.' : 'The ones you missed are the patterns to practice until they’re instant.',
   ]);
 }
 
@@ -411,7 +411,7 @@ function renderLesson(ctx: TrainCtx, state: TrainState, l: Lesson) {
     <h1>${esc(l.title)}</h1>
     <p class="rule">${esc(l.rule)}</p>
     <div class="lesson-grid"><div>${l.body.map((p) => `<p>${esc(p)}</p>`).join('')}
-      <div class="row"><button type="button" id="lesson-drill">Practise: 6 puzzles on ${esc(THEME_LABEL[theme] ?? theme)}</button></div></div>${exampleHtml}</div>
+      <div class="row"><button type="button" id="lesson-drill">Practice: 6 puzzles on ${esc(THEME_LABEL[theme] ?? theme)}</button></div></div>${exampleHtml}</div>
   </div></section>`;
   ctx.root.querySelector('#lesson-back')?.addEventListener('click', back(ctx));
   ctx.root.querySelector('#lesson-drill')?.addEventListener('click', () => void puzzleSession(ctx, state, [{ theme, weight: 1 }], 6));
