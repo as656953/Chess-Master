@@ -5,6 +5,7 @@ import './styles.css';
 import './report/report.css';
 import './review/review.css';
 import './train/feedback.css';
+import './account/account.css';
 import type { Game, Source } from './types';
 import { deepReview, history, loadGames, pickForReview, recentPlayers, rememberPlayer, forgetPlayer, LICHESS_MAX, type Loaded, type Review } from './pipeline';
 import { isStale, timeAgo, type PlayerEntry } from './players';
@@ -23,6 +24,9 @@ import { esc, int } from './report/format';
 import { parseTrainRoute } from './report/actions';
 import { pageFor, renderPage, type PageId } from './pages';
 import { initObservability } from './observe';
+import { ACCOUNTS, currentAccount, initAccounts, onAccount } from './account/session';
+import { installSync } from './account/sync';
+import { accountPageFor, renderAccountPage, type AccountPage } from './account/views';
 import { cardLines, parseShareHash, shareReport } from './report/share';
 import { pickHabits, headline } from './report/habits';
 
@@ -47,7 +51,29 @@ function showPage(id: PageId) {
   });
 }
 
+/** Account and Pricing, over whatever was on screen; "Back" returns to it. */
+let leaveAccount: (() => void) | null = null;
+function showAccount(page: AccountPage) {
+  leaveTrain();
+  leaveViewer();
+  gamesShown = '';
+  leaveAccount?.();
+  window.scrollTo({ top: 0 });
+  leaveAccount = renderAccountPage(app, page, () => {
+    leaveAccount?.();
+    leaveAccount = null;
+    if (current) { history_replace('report'); show(current.site, current.name, current.games, current.review); return; }
+    // opened straight on this page (a magic-link sign-in lands here): go back to the last player, like a fresh visit
+    history_replace('');
+    void boot();
+  });
+}
+
 window.addEventListener('hashchange', () => {
+  const acct = ACCOUNTS ? accountPageFor(location.hash) : null;
+  if (acct) { showAccount(acct); return; }
+  leaveAccount?.();
+  leaveAccount = null;
   const page = pageFor(location.hash);
   if (page) { showPage(page); return; }
   const shared = parseShareHash(location.hash);
@@ -57,7 +83,9 @@ window.addEventListener('hashchange', () => {
     void start(shared.site, shared.name, false);
     return;
   }
-  if (current) show(current.site, current.name, current.games, current.review);
+  if (current) { show(current.site, current.name, current.games, current.review); return; }
+  // no player on screen yet (the app was opened on Account, About…): a report/train/games link resumes the last one
+  if (/^#(report|train|games)/.test(location.hash)) void boot();
 });
 
 const DEMO_FEN = 'r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P4/2PBPN2/PP1N1PPP/R1BQ1RK1 w - - 0 8';
@@ -84,6 +112,7 @@ function landing(error = '') {
         <p class="err" role="alert">${esc(error)}</p>
       </form>
       <div id="recent" class="recent"></div>
+      ${ACCOUNTS ? '<p class="small"><a href="#account">Sign in</a> to keep your training in sync across devices (Pro).</p>' : ''}
       <p class="small mut">Free. No sign-up. Your games are public on chess.com and Lichess; nothing is stored anywhere but this browser.</p>
     </div>
     <div class="demo">${boardHtml(DEMO_FEN, 'white', { played: ['d2', 'f1'], best: ['e3', 'e4'] }, 'Example position')}</div>
@@ -327,7 +356,6 @@ function show(site: Source, name: string, games: Game[], review: Review | null) 
   app.innerHTML = `<main>${renderReport({ site, name, h, review })}</main>`;
   if (review) window.scrollTo({ top: scrollY });
   bindHeader(site, name);
-  bindSignup();
   bindJumps();
   bindShare(site, name, h, review);
 }
@@ -366,6 +394,9 @@ function bindJumps() {
 }
 
 function bindHeader(site: Source, name: string) {
+  const acct = currentAccount();
+  const btn0 = document.getElementById('acct-btn');
+  if (btn0) { btn0.textContent = !acct.user ? 'Sign in' : acct.pro ? 'Pro' : 'Account'; btn0.classList.toggle('is-pro', acct.pro); }
   void refreshDueBadge(site, name).catch((e) => console.warn('Due count unavailable', e));
   const btn = document.getElementById('settings-btn');
   const pop = document.getElementById('settings-pop') as HTMLFormElement | null;
@@ -385,23 +416,6 @@ function bindHeader(site: Source, name: string) {
 
 function history_replace(hash: string) {
   window.history.replaceState(null, '', hash ? `#${hash}` : location.pathname);
-}
-
-function bindSignup() {
-  const form = document.getElementById('signup') as HTMLFormElement | null;
-  form?.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const input = document.getElementById('email') as HTMLInputElement;
-    const msg = document.getElementById('signup-msg') as HTMLElement;
-    const email = input.value.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      msg.textContent = 'That email doesn’t look right.';
-      return;
-    }
-    saveSignup(email);
-    msg.textContent = 'Saved on this device. (Preview build: sign-ups are not sent anywhere yet.)';
-    form.reset();
-  });
 }
 
 function stopEngine() {
@@ -425,17 +439,6 @@ function writePrefs(p: Prefs) {
   try { localStorage.setItem('cc:last', JSON.stringify(p)); } catch { /* private mode: nothing to remember */ }
 }
 
-/** Integration point for the real sign-up endpoint (chosen at deploy time). */
-function saveSignup(email: string) {
-  try {
-    const list: string[] = JSON.parse(localStorage.getItem('cc:signups') ?? '[]');
-    if (!list.includes(email)) list.push(email);
-    localStorage.setItem('cc:signups', JSON.stringify(list));
-  } catch (e) {
-    console.warn('Could not save sign-up locally', e);
-  }
-}
-
 /** Set when the user asked for the start screen, so a reload this session doesn't jump back into a report. */
 function setPicking(on: boolean) {
   try { if (on) sessionStorage.setItem('cc:pick', '1'); else sessionStorage.removeItem('cc:pick'); } catch { /* storage unavailable */ }
@@ -447,6 +450,8 @@ function isPicking(): boolean {
 
 /** Returning visitors go straight to their last report, from this browser's cache. */
 async function boot() {
+  const acct = ACCOUNTS ? accountPageFor(location.hash) : null;
+  if (acct) { showAccount(acct); return; }
   const page = pageFor(location.hash);
   if (page) { showPage(page); return; }
   // a shared report link opens that player's report (their games are public)
@@ -474,6 +479,23 @@ async function boot() {
   landing();
 }
 
+// synced progress can arrive after Train home was drawn: redraw it (never in the middle of a drill)
+window.addEventListener('cc:train-merged', (e) => {
+  const { site, name } = (e as CustomEvent<{ site: Source; name: string }>).detail;
+  if (!current || current.site !== site || current.name.toLowerCase() !== name.toLowerCase()) return;
+  if (location.hash !== '#train' || document.querySelector('.drill')) return;
+  show(current.site, current.name, current.games, current.review);
+});
+
 applyBoardPrefs();
 initObservability();
+installSync();
+void initAccounts();
+// the header's account button follows sign-in and plan
+onAccount((a) => {
+  for (const el of document.querySelectorAll<HTMLAnchorElement>('#acct-btn')) {
+    el.textContent = !a.user ? 'Sign in' : a.pro ? 'Pro' : 'Account';
+    el.classList.toggle('is-pro', a.pro);
+  }
+});
 void boot();

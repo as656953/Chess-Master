@@ -1,6 +1,7 @@
 import type { Source } from '../types';
 import type { History } from '../stats/history';
-import { LICHESS_MAX, REVIEW_GAMES, type Review, type ReviewProgress } from '../pipeline';
+import { LICHESS_MAX, type Review, type ReviewProgress } from '../pipeline';
+import { ACCOUNTS, currentAccount, currentLimits } from '../account/session';
 import { CLOCK_BUCKETS } from '../engine/patterns';
 import { pickHabits } from './habits';
 import { poster } from './poster';
@@ -47,9 +48,9 @@ export type Tab = 'report' | 'train' | 'games';
 export function header({ site, name, h }: Pick<Ctx, 'site' | 'name' | 'h'>, tab: Tab): string {
   const t = (id: Tab, label: string) => `<a href="#${id}" class="tab" ${tab === id ? 'aria-current="page"' : ''}>${label}</a>`;
   return `<header class="band top"><div class="wrap topbar">
-    <div class="who"><strong>${esc(name)}</strong> <span class="mut">· ${SITE_NAME[site]} · ${site === 'lichess' && h.total >= LICHESS_MAX ? `last ${int(h.total)}` : int(h.total)} games · ${monthYear(h.first)} – ${monthYear(h.last)}</span></div>
+    <div class="who"><strong>${esc(name)}</strong> <span class="mut">· ${SITE_NAME[site]} · ${site === 'lichess' && currentLimits().lichessMax !== null && h.total >= LICHESS_MAX ? `last ${int(h.total)}` : int(h.total)} games · ${monthYear(h.first)} – ${monthYear(h.last)}</span></div>
     <nav class="tabs" aria-label="Sections">${t('report', 'Report')}${t('games', 'Games')}${t('train', 'Train<span class="tab-due" hidden></span>')}</nav>
-    <div class="actions"><button type="button" class="ghost icon-btn" id="settings-btn" aria-label="Settings" aria-expanded="false" aria-controls="settings-pop">${GEAR_ICON}</button><button type="button" class="ghost" id="refresh">Refresh<span class="long"> games</span></button><button type="button" class="ghost" id="restart"><span class="long">Another player</span><span class="short">Switch</span></button></div>
+    <div class="actions">${ACCOUNTS ? '<a class="ghost-link acct-btn" href="#account" id="acct-btn">Sign in</a>' : ''}<button type="button" class="ghost icon-btn" id="settings-btn" aria-label="Settings" aria-expanded="false" aria-controls="settings-pop">${GEAR_ICON}</button><button type="button" class="ghost" id="refresh">Refresh<span class="long"> games</span></button><button type="button" class="ghost" id="restart"><span class="long">Another player</span><span class="short">Switch</span></button></div>
   </div>
   <form id="settings-pop" class="wrap keys-box settings settings-pop" hidden aria-label="Settings">${settingsPanel()}</form></header>`;
 }
@@ -111,7 +112,7 @@ export function reviewProgressHtml(p: ReviewProgress): { pct: number; text: stri
   if (p.phase === 'review') {
     const pct = (p.done / Math.max(1, p.total)) * 85;
     if (p.total === 0) return { pct: 85, text: 'Your reviewed games are saved in this browser, so there is nothing new to check.' };
-    if (p.total < REVIEW_GAMES) return { pct, text: `Stockfish is checking ${p.total === 1 ? 'your new game' : `your ${p.total} new games`}; the rest are saved from last time: game ${p.done} of ${p.total}.` };
+    if (p.total < currentLimits().reviewGames) return { pct, text: `Stockfish is checking ${p.total === 1 ? 'your new game' : `your ${p.total} new games`}; the rest are saved from last time: game ${p.done} of ${p.total}.` };
     return { pct, text: `Stockfish is checking every move of your last ${p.total} games, in your browser: game ${p.done} of ${p.total}.` };
   }
   return { pct: 85 + (p.done / Math.max(1, p.total)) * 15, text: `Double-checking the worst moments with a deeper search (${p.done} of ${p.total}). Nothing is shown unless it holds up.` };
@@ -170,14 +171,12 @@ function openings(h: History): string {
   </div></section>`;
 }
 
+/** Weekly email is a Pro feature: offered only when accounts are on, and never as a form that goes nowhere. */
 function signup(): string {
+  if (!ACCOUNTS || currentAccount().pro) return '';
   return `<section class="band alt"><div class="wrap signup">
     <h2>Want this every week?</h2>
-    <p>A short weekly report: whether you kept your clock rule, the moments that mattered, next week's drills.</p>
-    <form id="signup" novalidate>
-      <label for="email">Email</label>
-      <div class="row"><input id="email" name="email" type="email" autocomplete="email" required placeholder="you@example.com"><button type="submit">Notify me</button></div>
-      <p class="small mut" id="signup-msg" role="status" aria-live="polite"></p>
-    </form>
+    <p>Pro sends a short weekly summary: days trained, cards due and your puzzle rating. It also syncs your training across devices.</p>
+    <a class="btn" href="#pricing">See Pro</a>
   </div></section>`;
 }

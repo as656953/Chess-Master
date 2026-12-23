@@ -150,8 +150,6 @@ td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .meter.ok i { background: var(--ok); }
 @media (max-width: 600px) { table { font-size: 13px; } }
 
-.signup form { max-width: 560px; }
-.signup label { display: block; font-weight: 600; margin-bottom: 6px; }
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }

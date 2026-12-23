@@ -62,4 +62,11 @@ describe('fetchLichess', () => {
     const fetcher = vi.fn(async () => new Response('{"error":"Not found"}', { status: 404 }));
     await expect(fetchLichess('nobody-xyz', { fetcher })).rejects.toBeInstanceOf(UserNotFoundError);
   });
+  it('asks for games before a time with until (fetching older history for Pro)', async () => {
+    let seen = '';
+    const fetcher = vi.fn(async (url: string) => { seen = url; return new Response('', { status: 200 }); });
+    await fetchLichess('EricRosen', { fetcher, until: 1797800000000 });
+    expect(new URL(seen).searchParams.get('until')).toBe('1797800000000');
+    expect(new URL(seen).searchParams.get('max')).toBeNull();
+  });
 });
