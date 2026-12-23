@@ -1,11 +1,12 @@
 /** About / FAQ and Privacy: plain pages, reachable from the footer without loading a player. */
 import { OBSERVE } from './observe';
 import { ACCOUNTS } from './account/session';
+import { LEGAL, supportLink } from './legal';
 
-export type PageId = 'about' | 'privacy';
+export type PageId = 'about' | 'privacy' | 'terms';
 
 export function pageFor(hash: string): PageId | null {
-  return hash === '#about' ? 'about' : hash === '#privacy' ? 'privacy' : null;
+  return hash === '#about' ? 'about' : hash === '#privacy' ? 'privacy' : hash === '#terms' ? 'terms' : null;
 }
 
 const back = '<a class="link" href="#" data-back>← Back</a>';
@@ -18,6 +19,7 @@ function about(): string {
     ['Why only my last 1,000 Lichess games?', 'Lichess sends about 20 games a second to anonymous apps, so the first load stops at your most recent 1,000. Later visits add your new games.'],
     ['How is accuracy calculated?', 'With Lichess’s published formula: how much of your winning chances each move kept, averaged so that one blunder in a quiet game still shows.'],
     ['What do the move grades mean?', 'Best, Great (the only move that held), Excellent and Good, then Inaccuracy, Mistake and Blunder by how much winning chance a move gave away, and Miss when you answered an opponent’s blunder with an error of your own. There is no “Brilliant”: it can’t be called reliably.'],
+    ['How do I get in touch?', `Email ${supportLink()}. Bug reports and ideas are very welcome.`],
     ['Does it work offline?', 'Once you have opened it, yes: your saved report, your games and the training you have used work without a connection. Add it to your home screen to use it like an app.'],
   ];
   return `<section class="band"><div class="wrap narrow page">
@@ -60,10 +62,38 @@ function privacy(): string {
     ${ACCOUNTS ? `<h2>If you sign in</h2>
     <p>Signing in is optional. If you do, your email address is kept by our account provider (Supabase) to send you sign-in links. With Pro, your training progress (cards, puzzle rating, streak) is stored with your account so it syncs between your devices; your games and reviews still stay in your browser. Delete your synced progress from your account page at any time.</p>
     <p>Payments are handled by Stripe: we never see or store your card details, only whether your Pro subscription is active. If you turn on the weekly email, it is sent through our email provider with a one-click unsubscribe link.</p>` : ''}
+    <h2>Questions</h2>
+    <p>Email ${supportLink()}${ACCOUNTS ? ', including to have your account and everything stored with it deleted' : ''}.</p>
     <p class="small mut">${ACCOUNTS ? 'Signing in uses a browser storage entry to keep you signed in; nothing else is stored for tracking.' : 'No cookies are used.'} No advertising, no tracking across sites, nothing sold.</p>
   </div></section>`;
 }
 
+function terms(): string {
+  const pro = ACCOUNTS ? `<h2>Pro subscription</h2>
+    <p>Pro costs the price shown on the <a href="#pricing">Pricing</a> page, billed monthly or yearly in US dollars through Stripe, and renews automatically until you cancel. Cancel any time from your account page: Pro stays on until the end of the period you paid for, and you won’t be charged again.</p>
+    <h2>Refunds</h2>
+    <p>If Pro isn’t for you, email ${supportLink()} within ${LEGAL.refundDays} days of your first Pro payment for a full refund. After that, payments are not refunded, but you can cancel at any time to stop the next renewal. If we ever end Pro, we’ll refund the unused part of your current period.</p>
+    <h2>Your account</h2>
+    <p>Keep access to your email account secure: anyone who can open it can sign in as you. You can delete your synced progress from your account page, or email us to delete your account.</p>` : '';
+  return `<section class="band"><div class="wrap narrow page">
+    ${back}
+    <h1>Terms of use</h1>
+    <p class="small mut">Last updated ${LEGAL.termsUpdated}.</p>
+    <p class="lead">Chess Coach is run by ${LEGAL.seller}. By using it you agree to these terms. They are short on purpose.</p>
+    <h2>What Chess Coach does</h2>
+    <p>It reads public games from chess.com and Lichess, analyzes them with the Stockfish engine in your browser, and gives you a report and training. Engine analysis and the advice built from it are a guide, not a guarantee: they can be wrong, and results in your games are up to you.</p>
+    ${pro}
+    <h2>Fair use</h2>
+    <p>Don’t use Chess Coach to break the rules of chess.com or Lichess (including getting help during a game you are playing), to overload their servers or ours, or to break the law. We may suspend accounts that do.</p>
+    <h2>No warranty</h2>
+    <p>Chess Coach is provided as it is, without warranties of any kind. To the extent the law allows, we are not liable for indirect or consequential losses, and our total liability is limited to what you paid us in the 12 months before the claim. Nothing here limits rights you have under consumer law that can’t be waived.</p>
+    <h2>Changes</h2>
+    <p>We may update these terms. If a change matters for Pro subscribers, we’ll say so in the app or by email before it applies.</p>
+    <h2>Contact</h2>
+    <p>${supportLink()}</p>
+  </div></section>`;
+}
+
 export function renderPage(id: PageId): string {
-  return id === 'about' ? about() : privacy();
+  return id === 'about' ? about() : id === 'terms' ? terms() : privacy();
 }
