@@ -3,6 +3,7 @@ import { esc } from '../report/format';
 import { FREE_LIMITS, PRO_LIMITS } from './plan';
 import { callFunction, currentAccount, onAccount, refreshEntitlement, sendMagicLink, signOut, supabase, type Account } from './session';
 import { onSyncStatus, type SyncStatus } from './sync';
+import { LEGAL, supportLink } from '../legal';
 
 export const PRICE = { month: 5, year: 40 } as const;
 const yearlySaving = Math.round((1 - PRICE.year / (PRICE.month * 12)) * 100);
@@ -87,7 +88,7 @@ function pricingHtml(a: Account): string {
       </tbody></table></div>
     <div class="cta-row">
       ${a.pro ? '<a class="btn" href="#account">You have Pro: manage it</a>' : `<button type="button" id="buy" class="big">${a.user ? 'Get Pro' : 'Sign in to get Pro'}</button>`}
-      <span class="small mut">Prices in US dollars. Cancel any time from your account; Pro stays on until the end of the period you paid for.</span>
+      <span class="small mut">Prices in US dollars. Cancel any time from your account; Pro stays on until the end of the period you paid for. Full refund within ${LEGAL.refundDays} days of your first payment: just email ${supportLink()}. See the <a href="#terms">Terms</a>.</span>
     </div>
     <p class="err" id="buy-msg" role="alert"></p>
   </div></section>`;

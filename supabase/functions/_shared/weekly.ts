@@ -16,6 +16,9 @@ export interface WeeklyInput {
   unsubscribeUrl: string;
 }
 
+/** Same as LEGAL.supportEmail in src/legal.ts (edge functions can't import the app). */
+const SUPPORT_EMAIL = 'as656953@gmail.com';
+
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 function daysBack(today: string, n: number): string {
@@ -52,8 +55,8 @@ export function weeklyEmail(i: WeeklyInput): { subject: string; html: string; te
     <h1 style="font-size:24px;line-height:1.2;margin:0 0 16px">${esc(subject)}</h1>
     ${lines.map((l) => `<p style="font-size:16px;margin:0 0 8px">${esc(l)}</p>`).join('')}
     <p style="margin:22px 0"><a href="${esc(cta)}" style="display:inline-block;background:#81b64c;color:#1a2412;font-weight:bold;text-decoration:none;padding:12px 20px;border-radius:8px">Start today’s training</a></p>
-    <p style="font-size:12px;color:#a9a59d">You get this because you turned on the weekly email in Chess Coach. <a href="${esc(i.unsubscribeUrl)}" style="color:#c3c2c1">Unsubscribe</a> with one click.</p>
+    <p style="font-size:12px;color:#a9a59d">You get this because you turned on the weekly email in Chess Coach. <a href="${esc(i.unsubscribeUrl)}" style="color:#c3c2c1">Unsubscribe</a> with one click. Questions: <a href="mailto:${SUPPORT_EMAIL}" style="color:#c3c2c1">${SUPPORT_EMAIL}</a></p>
   </div></body></html>`;
-  const text = [`Chess Coach · ${i.player}`, '', subject, '', ...lines, '', `Start today’s training: ${cta}`, '', `Unsubscribe: ${i.unsubscribeUrl}`].join('\n');
+  const text = [`Chess Coach · ${i.player}`, '', subject, '', ...lines, '', `Start today’s training: ${cta}`, '', `Unsubscribe: ${i.unsubscribeUrl}`, `Questions: ${SUPPORT_EMAIL}`].join('\n');
   return { subject, html, text };
 }
