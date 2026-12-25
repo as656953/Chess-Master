@@ -1,5 +1,6 @@
 /** The "Pause or play?" drill screen (Clock Sense). Positions and scoring live in pause.ts. */
 import { esc } from '../report/format';
+import { gameHref } from '../review/route';
 import { play as sound } from './sound';
 import { checkMove } from './answer';
 import { drillLayout, alive, isGone, onLeave, type Dot } from './drills';
@@ -104,7 +105,7 @@ async function playOne(ctx: TrainCtx, p: PausePosition, i: number, n: number, fa
   const good = correct && (p.kind === 'critical' || fastEnough);
   status.outerHTML = `<div class="verdict ${good ? 'ok' : 'miss'}"><strong>${esc(head)}</strong></div>
     <div class="coach coach-reveal"><span class="kind-tag k-${p.kind}">${p.kind === 'critical' ? 'Critical' : 'Routine'}</span><p class="coach-line">${esc(pauseReveal(p, { correct, secs }))}</p></div>
-    <p class="small"><a href="${esc(p.url)}" target="_blank" rel="noopener">Open the game</a></p>
+    <p class="small"><a href="${esc(gameHref(p.gameId, (p.moveNo - 1) * 2 + (p.orientation === 'black' ? 1 : 0)))}" target="_blank" rel="noopener">Open this move in the game</a> <span class="mut">(new tab, so this session keeps going)</span></p>
     <div class="row"><button type="button" id="next">${i + 1 < n ? 'Next position' : 'See your score'}</button></div>`;
   await new Promise<void>((r) => ui.side.querySelector('#next')?.addEventListener('click', () => r(), { once: true }));
   ui.board.destroy();

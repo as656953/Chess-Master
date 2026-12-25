@@ -1,5 +1,6 @@
 /** Report section: "Where your time went" (Clock Sense). */
 import type { ThinkProfile, StripMove } from '../stats/think';
+import { gameHref } from '../review/route';
 import { esc } from './format';
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -70,6 +71,6 @@ export function thinkSection(p: ThinkProfile | undefined): string {
     <div class="rule-box"><strong>Your time rule</strong><p>${esc(budgetRule(p))}</p></div>
     <h3>Your games, move by move</h3>
     <p class="small mut legend think-legend"><span><i class="k-critical"></i>Critical (only one move held)</span><span><i class="k-normal"></i>Normal</span><span><i class="k-routine"></i>Routine</span><span><i class="err-dot"></i>Mistake or blunder</span><span>Bar height = time spent</span></p>
-    <div class="strips">${strips.map((g) => `<figure class="strip-fig">${strip(g.moves, cap)}<figcaption class="small"><a href="${esc(g.url)}" target="_blank" rel="noopener">Open this game</a> · ${g.moves.length} of your moves</figcaption></figure>`).join('')}</div>
+    <div class="strips">${strips.map((g) => `<figure class="strip-fig">${strip(g.moves, cap)}<figcaption class="small"><a href="${esc(gameHref(g.id))}">Step through this game</a> · ${g.moves.length} of your moves</figcaption></figure>`).join('')}</div>
   </div></section>`;
 }

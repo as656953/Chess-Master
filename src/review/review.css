@@ -49,7 +49,7 @@
 .vw-top { margin-bottom: 14px; }
 .vw-top .link { min-height: 44px; }
 .vw-title { font-size: clamp(22px, 3vw, 30px); display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 6px; }
-.vw-main { display: grid; grid-template-columns: minmax(0, 620px) minmax(0, 1fr); gap: clamp(16px, 3vw, 32px); align-items: start; }
+.vw-main { display: grid; grid-template-columns: minmax(0, 620px) minmax(340px, 1fr); gap: clamp(16px, 3vw, 32px); align-items: start; }
 .vw-boardrow { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 8px; }
 .vw-boardrow:not(:has(.evalbar)) { grid-template-columns: minmax(0, 1fr); }
 .vw-board { width: 100%; max-width: none; }
@@ -96,9 +96,33 @@
 .mv-b:hover { background: var(--panel-2); }
 .mv-b:active { transform: none; box-shadow: none; }
 .mv-b.on { background: var(--panel-2); box-shadow: inset 3px 0 0 var(--acc-hi); }
+/* time on each move: number on the right, a thin bar under it scaled to the game's longest think */
+.mv-b { justify-content: space-between; gap: 6px; min-width: 0; }
+.mv-l { display: inline-flex; align-items: center; flex: none; }
+.mv-t { position: relative; display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; justify-content: flex-end; padding-bottom: 5px; font: 500 12px/1 var(--f-mono); font-variant-numeric: tabular-nums; color: var(--dim); }
+.mv-t i { position: absolute; right: 0; bottom: 0; height: 3px; border-radius: 2px; opacity: 0.85; }
+.mv-crit { width: 7px; height: 7px; border-radius: 50%; background: var(--watch); flex: none; }
+.mq { display: inline-flex; align-items: center; margin-left: 6px; color: var(--dim); font-size: 12px; }
+.k-opp { fill: #8b8986; background: #8b8986; }
+/* move-times chart under the eval graph */
+.vw-times { display: grid; gap: 6px; }
+.vw-tchart { width: 100%; height: 72px; display: block; border-radius: 6px; cursor: pointer; }
+.vw-tchart .g-bg { fill: #403d39; }
+.vw-tchart .g-mid { stroke: var(--line); stroke-width: 1; }
+.vw-tchart .g-cursor { stroke: var(--acc-hi); stroke-width: 3; }
+.vw-tkey { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; }
+.vw-tkey span { display: inline-flex; align-items: center; gap: 6px; }
+.vw-tkey i { width: 10px; height: 10px; border-radius: 2px; }
+/* the coach line about time: an edge in the move's colour */
+.now-time { border-left: 3px solid var(--line); padding: 6px 0 6px 10px; font-size: 15px; }
+.now-time.k-line-critical { border-color: var(--watch); }
+.now-time.k-line-routine { border-color: #8b8986; }
 @media (max-width: 960px) {
   .vw-main { grid-template-columns: minmax(0, 1fr); }
   .vw-moves { max-height: 260px; }
   .mv-b { min-height: 44px; }
 }
 .frame-links a, .fix-board figcaption a { display: inline-block; padding-block: 13px; margin-block: -13px; }
+/* the opponent's bars in outline, so they never read as your routine moves */
+.vw-tchart rect.k-opp { fill: none; stroke: #8b8986; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.vw-tkey i.k-opp { background: none; border: 1px solid #8b8986; }

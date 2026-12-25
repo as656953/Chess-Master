@@ -74,8 +74,18 @@ test('games tab: open a game and step through it with the keyboard', async ({ pa
   await expect(page.locator('.glist .grow')).toHaveCount(6);
   await page.locator('.glist .grow').first().click();
   await expect(page.locator('.vw-main')).toBeVisible();
+  // time spent on every move, a move-times chart, and the opening's book moves marked
+  await expect(page.locator('.mv-b .mv-s').first()).toHaveText(/^\d+(\.\d)?s$|^\d+:\d\d$/);
+  await expect(page.locator('.vw-tchart rect[x]').first()).toBeAttached();
+  await expect(page.locator('.mv-b[data-ply="0"] .mq')).toHaveAttribute('title', 'Book move');
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('.mv-b.on')).toHaveAttribute('data-ply', '0');
+  await expect(page.locator('#vw-now')).toContainText(/took \d/);
+  // clicking the chart jumps to that move
+  const chart = page.locator('.vw-tchart');
+  const box = (await chart.boundingBox())!;
+  await chart.click({ position: { x: box.width * 0.5, y: box.height / 2 } });
+  await expect(page.locator('.mv-b.on')).not.toHaveAttribute('data-ply', '0');
   await page.keyboard.press('End');
   await expect(page).toHaveURL(/\?ply=\d+$/);
 });
