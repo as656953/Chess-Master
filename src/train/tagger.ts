@@ -5,7 +5,7 @@
  */
 import { Chess, type Square, type Color as C, type PieceSymbol } from 'chess.js';
 
-const VALUE: Record<PieceSymbol, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
+export const VALUE: Record<PieceSymbol, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
 const FILES = 'abcdefgh';
 
 export type Theme =
@@ -19,31 +19,77 @@ export function tagMistake(fen: string, playedSan: string, refutation: readonly 
   } catch {
     return [];
   }
-  const me: C = board.turn() === 'w' ? 'b' : 'w'; // the player who made the mistake
-  const tags = new Set<Theme>();
+  const facts = lineFacts(board.fen(), refutation);
+  return facts ? themesOf(facts) : [];
+}
 
-  // mate in the line?
-  const mateAt = refutation.findIndex((s) => s.endsWith('#'));
-  if (mateAt >= 0 && mateAt % 2 === 0) {
-    tags.add('mate');
-    const n = mateAt / 2 + 1;
-    if (n <= 3) tags.add(`mateIn${n}` as Theme);
-    if (isBackRankMate(board, refutation.slice(0, mateAt + 1))) tags.add('backRankMate');
-  }
+/** What a move does, from geometry alone: the first move of `line` is played by the side to move in `fen`. */
+export interface LineFacts {
+  san: string;
+  /** piece type it takes, if any */
+  captured: PieceSymbol | null;
+  /** the taken piece was undefended or worth more than the taker */
+  hanging: boolean;
+  check: boolean;
+  /** the line ends in mate by the mover after this many of their moves */
+  mateIn: number | null;
+  backRank: boolean;
+  /** pieces it attacks at once (2+ means a fork) */
+  fork: PieceSymbol[];
+  /** a piece of the other side newly hit by a line piece the move uncovered */
+  discovered: PieceSymbol | null;
+  /** a piece it attacks that can't move off its king's line */
+  pin: PieceSymbol | null;
+}
 
-  const before = new Chess(board.fen());
-  let reply;
+export function lineFacts(fen: string, line: readonly string[]): LineFacts | null {
+  if (!line.length) return null;
+  let board: Chess;
   try {
-    reply = board.move(refutation[0]);
+    board = new Chess(fen);
   } catch {
-    return [...tags];
+    return null;
   }
+  const mateAt = line.findIndex((s) => s.endsWith('#'));
+  const mateIn = mateAt >= 0 && mateAt % 2 === 0 ? mateAt / 2 + 1 : null;
+  let backRank = false;
+  if (mateIn !== null) {
+    try { backRank = isBackRankMate(board, line.slice(0, mateAt + 1)); } catch { backRank = false; }
+  }
+  const before = new Chess(board.fen());
+  let mv;
+  try {
+    mv = board.move(line[0]);
+  } catch {
+    return null;
+  }
+  const victim: C = mv.color === 'w' ? 'b' : 'w';
+  const to = mv.to as Square;
+  return {
+    san: mv.san,
+    captured: mv.captured ?? null,
+    hanging: !!mv.captured && isHangingCapture(before, board, to, mv.captured, mv.piece),
+    check: board.inCheck(),
+    mateIn,
+    backRank,
+    fork: forkTargets(board, to, victim),
+    discovered: discoveredTarget(before, board, mv.from as Square, to, victim),
+    pin: mv.captured ? null : pinnedTarget(board, to, victim),
+  };
+}
 
-  if (reply.captured && isHangingCapture(before, board, reply.to as Square, reply.captured, reply.piece)) tags.add('hangingPiece');
-  if (isFork(board, reply.to as Square, me)) tags.add('fork');
-  if (isDiscovered(before, board, reply.from as Square, reply.to as Square, me)) tags.add('discoveredAttack');
-  if (!reply.captured && pinsAttacked(board, reply.to as Square, me)) tags.add('pin');
-  return [...tags];
+export function themesOf(f: LineFacts): Theme[] {
+  const tags: Theme[] = [];
+  if (f.mateIn !== null) {
+    tags.push('mate');
+    if (f.mateIn <= 3) tags.push(`mateIn${f.mateIn}` as Theme);
+    if (f.backRank) tags.push('backRankMate');
+  }
+  if (f.hanging) tags.push('hangingPiece');
+  if (f.fork.length >= 2) tags.push('fork');
+  if (f.discovered) tags.push('discoveredAttack');
+  if (f.pin) tags.push('pin');
+  return tags;
 }
 
 /** Captured piece wasn't defended, or was worth more than the piece that took it. */
@@ -53,21 +99,21 @@ function isHangingCapture(_before: Chess, after: Chess, sq: Square, captured: Pi
   return !canRecapture || VALUE[captured] > VALUE[capturer];
 }
 
-/** The moved piece now attacks two or more valuable targets (king, or pieces worth at least as much / undefended). */
-function isFork(board: Chess, from: Square, victim: C): boolean {
+/** Valuable targets the moved piece now attacks (king, or pieces worth more than it / undefended); 2+ is a fork. */
+function forkTargets(board: Chess, from: Square, victim: C): PieceSymbol[] {
   const piece = board.get(from);
-  if (!piece) return false;
-  const targets = attackedBy(board, from).filter((sq) => {
+  if (!piece) return [];
+  const out: PieceSymbol[] = [];
+  for (const sq of attackedBy(board, from)) {
     const t = board.get(sq);
-    if (!t || t.color !== victim) return false;
-    if (t.type === 'k') return true;
-    return VALUE[t.type] > VALUE[piece.type] || (t.type !== 'p' && !defended(board, sq, victim));
-  });
-  return targets.length >= 2;
+    if (!t || t.color !== victim) continue;
+    if (t.type === 'k' || VALUE[t.type] > VALUE[piece.type] || (t.type !== 'p' && !defended(board, sq, victim))) out.push(t.type);
+  }
+  return out.sort((a, b) => VALUE[b] - VALUE[a]);
 }
 
-/** A line piece behind the moved piece now hits the king or a piece worth 3+. */
-function isDiscovered(before: Chess, after: Chess, from: Square, movedTo: Square, victim: C): boolean {
+/** A line piece behind the moved piece now hits the king or a piece worth 3+: which piece. */
+function discoveredTarget(before: Chess, after: Chess, from: Square, movedTo: Square, victim: C): PieceSymbol | null {
   const attacker = victim === 'w' ? 'b' : 'w';
   for (const sq of allSquares()) {
     const p = after.get(sq);
@@ -76,20 +122,20 @@ function isDiscovered(before: Chess, after: Chess, from: Square, movedTo: Square
     for (const t of attackedBy(after, sq)) {
       if (was.has(t)) continue;
       const v = after.get(t);
-      if (v && v.color === victim && (v.type === 'k' || VALUE[v.type] >= 3) && between(sq, t).includes(from)) return true;
+      if (v && v.color === victim && (v.type === 'k' || VALUE[v.type] >= 3) && between(sq, t).includes(from)) return v.type;
     }
   }
-  return false;
+  return null;
 }
 
-/** The moved piece attacks a victim piece that is pinned to its king. */
-function pinsAttacked(board: Chess, from: Square, victim: C): boolean {
+/** A victim piece the moved piece attacks that is pinned to its king. */
+function pinnedTarget(board: Chess, from: Square, victim: C): PieceSymbol | null {
   for (const sq of attackedBy(board, from)) {
     const t = board.get(sq);
     if (!t || t.color !== victim || t.type === 'k' || t.type === 'p') continue;
-    if (isPinned(board, sq, victim)) return true;
+    if (isPinned(board, sq, victim)) return t.type;
   }
-  return false;
+  return null;
 }
 
 function isPinned(board: Chess, sq: Square, color: C): boolean {
@@ -140,7 +186,7 @@ function attackedBy(board: Chess, sq: Square): Square[] {
   return out;
 }
 
-function defended(board: Chess, sq: Square, color: C): boolean {
+export function defended(board: Chess, sq: Square, color: C): boolean {
   return board.isAttacked(sq, color);
 }
 

@@ -90,6 +90,34 @@ test('games tab: open a game and step through it with the keyboard', async ({ pa
   await expect(page).toHaveURL(/\?ply=\d+$/);
 });
 
+test('viewer coach: review a game, step through its key moments, read the idea', async ({ page }) => {
+  await openPlayer(page);
+  await page.locator('a.tab[href="#games"]').click();
+  await page.locator('.glist .grow').first().click();
+  // the game may already be reviewed by the background deep review; if not, review it here
+  await expect(page.locator('#vw-review, #km-count').first()).toBeVisible({ timeout: 30_000 });
+  const reviewBtn = page.locator('#vw-review');
+  if (await reviewBtn.isVisible()) await reviewBtn.click();
+  await expect(page.locator('#km-count')).toBeVisible({ timeout: 60_000 });
+  // switch to both sides so the game is sure to have moments, then step to the first
+  await page.locator('[data-kmf="both"]').click();
+  await expect(page.locator('[data-kmf="both"]')).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Home');
+  await page.locator('[data-km="next"]').click();
+  await expect(page.locator('#km-count')).toHaveText(/^Key moment 1 of \d+$/);
+  await expect(page.locator('#vw-now .km-why')).toBeVisible();
+  // the coach stays quiet when no board fact fits, so look through the moments for one with an idea
+  let ideas = 0;
+  for (let i = 0; i < 6 && !ideas; i++) {
+    ideas = await page.locator('#vw-now .idea').count();
+    const next = page.locator('[data-km="next"]');
+    if (!ideas && await next.isEnabled()) await next.click();
+  }
+  expect(ideas).toBeGreaterThan(0);
+  // the choice is remembered for the next game
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('cc:board') ?? '{}').moments)).toBe('both');
+});
+
 test('works offline once loaded: reload with no network opens the saved player', async ({ page, context }) => {
   await openPlayer(page);
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));

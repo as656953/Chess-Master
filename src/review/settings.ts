@@ -6,6 +6,8 @@ export interface BoardPrefs {
   pieces: 'standard';
   theme: 'green' | 'brown' | 'blue';
   coords: boolean;
+  /** whose key moments the game viewer steps through */
+  moments: 'you' | 'opp' | 'both';
 }
 
 /** [light, dark] squares. Green is chess.com's; brown and blue are the classic alternatives. */
@@ -15,7 +17,8 @@ export const BOARD_THEMES: Record<BoardPrefs['theme'], [string, string]> = {
   blue: ['#dee3e6', '#8ca2ad'],
 };
 
-export const DEFAULT_BOARD: BoardPrefs = { pieces: 'standard', theme: 'green', coords: true };
+export const DEFAULT_BOARD: BoardPrefs = { pieces: 'standard', theme: 'green', coords: true, moments: 'you' };
+const MOMENT_FILTERS: readonly BoardPrefs['moments'][] = ['you', 'opp', 'both'];
 const KEY = 'cc:board';
 
 /** Stored prefs may be from an older build or hand-edited: keep each field only if it's valid. */
@@ -32,6 +35,7 @@ export function parseBoardPrefs(raw: string | null): BoardPrefs {
     pieces: DEFAULT_BOARD.pieces,
     theme: typeof o.theme === 'string' && o.theme in BOARD_THEMES ? (o.theme as BoardPrefs['theme']) : DEFAULT_BOARD.theme,
     coords: typeof o.coords === 'boolean' ? o.coords : DEFAULT_BOARD.coords,
+    moments: MOMENT_FILTERS.includes(o.moments as BoardPrefs['moments']) ? (o.moments as BoardPrefs['moments']) : DEFAULT_BOARD.moments,
   };
 }
 
@@ -45,6 +49,10 @@ export function boardPrefs(): BoardPrefs {
 
 function saveBoardPrefs(p: BoardPrefs): void {
   try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* storage unavailable: applies for this visit only */ }
+}
+
+export function setMomentFilter(moments: BoardPrefs['moments']): void {
+  saveBoardPrefs({ ...boardPrefs(), moments });
 }
 
 /** Square colours go through the --lt / --dk tokens, which every board reads. */
@@ -89,8 +97,9 @@ export function bindSettings(el: HTMLElement, onRedraw: () => void): void {
     if (t.name === 'sound') { setMuted(!t.checked); if (t.checked) play('move'); return; }
     const picked = (n: string) => el.querySelector<HTMLInputElement>(`input[name="${n}"]:checked`)?.value;
     const coords = el.querySelector<HTMLInputElement>('input[name="coords"]')?.checked;
-    const next = parseBoardPrefs(JSON.stringify({ pieces: picked('pieces'), theme: picked('theme'), coords }));
     const prev = boardPrefs();
+    // the panel only sets the board's look: keep everything else stored with it (the key-moment filter)
+    const next = parseBoardPrefs(JSON.stringify({ ...prev, pieces: picked('pieces'), theme: picked('theme'), coords }));
     saveBoardPrefs(next);
     applyBoardPrefs(next);
     if (next.pieces !== prev.pieces || next.coords !== prev.coords) onRedraw();

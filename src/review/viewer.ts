@@ -20,7 +20,9 @@ import { cardId, type TrainCard } from '../train/cards';
 import { newSrsCard } from '../train/srs';
 import type { TrainCtx } from '../train/view';
 import { clockText, esc, int, pawns } from '../report/format';
-import { settingsPanel, bindSettings, GEAR_ICON } from './settings';
+import { settingsPanel, bindSettings, boardPrefs, setMomentFilter, GEAR_ICON } from './settings';
+import { BAD, coachBar, ideaLines } from './coach-panel';
+import { keyMoments, momentLabel, type KeyMoment, type MomentPly } from './moments';
 import { play, cueFor } from '../train/sound';
 import { gameHref } from './route';
 
@@ -34,7 +36,6 @@ interface Ply extends ListPly {
   row: MoveRow | null;
 }
 
-const BAD: ReadonlySet<MoveGrade> = new Set(['inaccuracy', 'mistake', 'miss', 'blunder']);
 const START = new Chess().fen();
 
 let live: { board: PlayBoard; off: () => void } | null = null;
@@ -110,6 +111,13 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
   const plies = readPlies(game, review?.moves ?? null, book);
   const fast = fastFor(game.timeClass);
   const critMedian = medianCritical(plies.map((p) => p.time));
+  const mineAt = (ply: number) => (ply % 2 === 0) === (game.color === 'white');
+  const momentPlies: MomentPly[] = plies.map((p) => ({ ply: p.ply, mine: mineAt(p.ply), grade: p.grade, time: p.time }));
+  let filter = boardPrefs().moments;
+  let moments: KeyMoment[] = review ? keyMoments(momentPlies, filter, 6, fast) : [];
+  // "Learn from your mistakes": every key moment of yours with an engine move to find
+  const learnable = review ? keyMoments(momentPlies, 'you', 6, fast).map((k) => plies[k.ply])
+    .filter((p) => p.grade && BAD.has(p.grade) && p.row?.bestFrom && p.row.bestTo) : [];
   const wp = review ? whiteEvals(review.moves).map(winPercent) : [];
   const evals = review ? whiteEvals(review.moves) : [];
   const date = new Date(game.end).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
@@ -140,13 +148,14 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
         <form id="vw-set-box" class="keys-box settings" hidden onsubmit="return false">${settingsPanel()}</form>
       </div>
       <aside class="vw-side">
-        ${review ? summary(game, plies, ctx.name) + graphSvg(wp, plies) : ''}
-        ${timesChart(plies)}
+        ${review ? `<div id="vw-coach-slot">${coachBar(moments, filter, learnable.length)}</div>` : ''}
+        <div class="vw-now" id="vw-now" aria-live="polite"></div>
         ${review ? '' : `<div class="vw-unreviewed">
-          <p><strong>This game hasn’t been checked by Stockfish yet.</strong> You can step through it now, or review it: move grades, accuracy and the engine’s better moves, in about ${Math.max(5, Math.round(plies.length / 8))} seconds.</p>
+          <p><strong>This game hasn’t been checked by Stockfish yet.</strong> You can step through it now, or review it: move grades, accuracy, key moments and the engine’s better moves, in about ${Math.max(5, Math.round(plies.length / 8))} seconds.</p>
           <button type="button" id="vw-review">Review this game</button>
           <div id="vw-review-p" class="progress" hidden><div class="track"><i style="width:2%"></i></div></div></div>`}
-        <div class="vw-now" id="vw-now" aria-live="polite"></div>
+        ${review ? `<details class="vw-acc-box"${window.matchMedia('(max-width: 960px)').matches ? '' : ' open'}><summary>Accuracy and move grades</summary>${summary(game, plies, ctx.name)}</details>${graphSvg(wp, plies)}` : ''}
+        ${timesChart(plies)}
         ${moveList(plies)}
       </aside>
     </div>
@@ -189,7 +198,42 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
       cursor?.setAttribute('x2', String(x));
     }
     nowPanel(p);
+    coachState();
     history.replaceState(null, '', gameHref(game.id, cur >= 0 ? cur : null));
+  };
+
+  /** "Key moment 2 of 5", and Previous / Next only where there is one to go to. */
+  const coachState = () => {
+    const i = moments.findIndex((k) => k.ply === cur);
+    const count = ctx.root.querySelector('#km-count');
+    if (count && moments.length) count.textContent = i >= 0 ? `Key moment ${i + 1} of ${moments.length}` : `${moments.length} key moment${moments.length === 1 ? '' : 's'}`;
+    const prev = ctx.root.querySelector<HTMLButtonElement>('[data-km="prev"]');
+    const next = ctx.root.querySelector<HTMLButtonElement>('[data-km="next"]');
+    if (prev) prev.disabled = !moments.some((k) => k.ply < cur);
+    if (next) next.disabled = !moments.some((k) => k.ply > cur);
+  };
+
+  const bindCoach = () => {
+    ctx.root.querySelector('[data-km="prev"]')?.addEventListener('click', () => {
+      const k = moments.findLast((x) => x.ply < cur);
+      if (k) void show(k.ply, false);
+    });
+    ctx.root.querySelector('[data-km="next"]')?.addEventListener('click', () => {
+      const k = moments.find((x) => x.ply > cur);
+      if (k) void show(k.ply, false);
+    });
+    ctx.root.querySelectorAll<HTMLButtonElement>('[data-kmf]').forEach((b) => b.addEventListener('click', () => {
+      filter = b.dataset.kmf as typeof filter;
+      setMomentFilter(filter);
+      moments = keyMoments(momentPlies, filter, 6, fast);
+      const slot = ctx.root.querySelector('#vw-coach-slot');
+      if (slot) slot.innerHTML = coachBar(moments, filter, learnable.length);
+      bindCoach();
+      coachState();
+      ctx.root.querySelector<HTMLButtonElement>(`[data-kmf="${filter}"]`)?.focus();
+      nowPanel(cur >= 0 ? plies[cur] : null);
+    }));
+    ctx.root.querySelector('#vw-learn')?.addEventListener('click', () => void learn());
   };
 
   const nowPanel = (p: Ply | null) => {
@@ -206,32 +250,49 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
       return;
     }
     const info = GRADE_INFO[p.grade];
-    const better = BAD.has(p.grade) && r.best ? ` <span class="mut">Better was</span> <strong class="mono">${esc(r.best)}</strong>.` : '';
     const mine = r.mover === 'user';
-    el.innerHTML = `<p class="now-head">${chip(p.grade)} <strong>${who}: <span class="mono">${num} ${esc(p.san)}</span></strong> <span class="mut">${esc(info.name.toLowerCase())}.</span>${better}</p>
+    const ideas = ideaLines({ ...p, critical: p.time.kind === 'critical' }, plies[p.ply + 1], mine);
+    const better = !ideas && BAD.has(p.grade) && r.best ? ` <span class="mut">Better was</span> <strong class="mono">${esc(r.best)}</strong>.` : '';
+    const km = moments.find((k) => k.ply === p.ply);
+    el.innerHTML = `${km ? `<p class="km-why">${esc(momentLabel(km))}</p>` : ''}<p class="now-head">${chip(p.grade)} <strong>${who}: <span class="mono">${num} ${esc(p.san)}</span></strong> <span class="mut">${esc(info.name.toLowerCase())}.</span>${better}</p>
       <p class="small mut">Evaluation ${evalText(p.ply % 2 === 0 ? r.cpBefore : -r.cpBefore)} → ${evalText(p.ply % 2 === 0 ? r.cpAfter : -r.cpAfter)} (White’s view)${took ? ` · ${took}` : ''}${r.clock !== null ? ` · ${esc(clockText(r.clock))} left` : ''}</p>
+      ${ideas}
       ${noteHtml}
       ${r.pv.length && BAD.has(p.grade) ? `<p class="small">Engine line: <span class="mono">${esc(r.pv.slice(0, 6).join(' '))}</span></p>` : ''}
       ${mine && BAD.has(p.grade) && r.bestFrom ? '<button type="button" id="vw-retry">Retry this move</button>' : ''}`;
     el.querySelector('#vw-retry')?.addEventListener('click', () => void retry(p));
   };
 
-  const retry = async (p: Ply) => {
+  /** The deck's card for this move if there is one, else a one-off card for it. */
+  const cardFor = async (p: Ply, deck: readonly TrainCard[]): Promise<TrainCard> => {
     const r = p.row!;
-    const promo = /=([QRBN])/.exec(r.best ?? '')?.[1]?.toLowerCase() ?? '';
-    const state = await loadTrain(ctx.site, ctx.name, 1200);
     const id = cardId('mistake', game.id, p.ply);
-    const card: TrainCard = state.deck.find((c) => c.id === id) ?? {
+    const promo = /=([QRBN])/.exec(r.best ?? '')?.[1]?.toLowerCase() ?? '';
+    return deck.find((c) => c.id === id) ?? {
       id, kind: 'mistake', fen: p.before, orientation: game.color, solution: [`${r.bestFrom}${r.bestTo}${promo}`],
       prompt: `In the game you played ${p.san} here. Find a better move.`,
-      played: { san: p.san, refutation: [], explanation: `${r.best} was the engine’s move.`, cpBefore: r.cpBefore, cpAfter: r.cpAfter, clock: r.clock },
-      themes: [], gameUrl: game.url, srs: await newSrsCard(), createdAt: Date.now(),
+      played: { san: p.san, refutation: [], explanation: ideaText(p) ?? `${r.best} was the engine’s move.`, cpBefore: r.cpBefore, cpAfter: r.cpAfter, clock: r.clock },
+      themes: [], gameUrl: game.url, timeClass: game.timeClass, srs: await newSrsCard(), createdAt: Date.now(),
     };
+  };
+  const ideaText = (p: Ply) => {
+    const el = document.createElement('div');
+    el.innerHTML = ideaLines(p, plies[p.ply + 1], true);
+    return el.textContent?.trim() || null;
+  };
+
+  /** Play cards for these moves, then come back to the game at `returnTo`. */
+  const drill = async (ps: Ply[], returnTo: number) => {
+    const state = await loadTrain(ctx.site, ctx.name, 1200);
+    const cards = await Promise.all(ps.map((p) => cardFor(p, state.deck)));
     leaveViewer();
-    const reopen = () => void renderViewer(ctx, game, p.ply, back);
-    const done = await runCards(ctx, state, [card], reopen);
+    const reopen = () => void renderViewer(ctx, game, returnTo, back);
+    const done = await runCards(ctx, state, cards, reopen);
     if (done) reopen();
   };
+  const retry = (p: Ply) => drill([p], p.ply);
+  /** Learn from your mistakes: every key moment of yours, one after another. */
+  const learn = () => drill(learnable, cur);
 
   const go = (where: string) => {
     if (where === 'first') void show(-1, false);
@@ -296,6 +357,7 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
   };
   document.addEventListener('keydown', onKey);
   live = { board, off: () => document.removeEventListener('keydown', onKey) };
+  bindCoach();
   await show(cur, false);
 }
 
