@@ -20,3 +20,8 @@ export function clockText(s: number | null): string {
   const m = Math.floor(s / 60);
   return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 }
+
+/** "1 win", "3 wins", "1 loss", "2 losses": the count and the word, with the plural form when it isn't 1. */
+export function plural(n: number, one: string, many = `${one}s`): string {
+  return `${int(n)} ${n === 1 ? one : many}`;
+}
