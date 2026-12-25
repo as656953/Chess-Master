@@ -43,13 +43,14 @@ export function summary(game: Game, plies: DrawPly[], name: string): string {
 }
 
 
-export function icon(kind: 'first' | 'prev' | 'next' | 'last' | 'flip'): string {
+export function icon(kind: 'first' | 'prev' | 'next' | 'last' | 'flip' | 'analyze'): string {
   const d: Record<typeof kind, string> = {
     first: 'M6 5v14M18 6l-8 6 8 6z',
     prev: 'M16 6l-8 6 8 6z',
     next: 'M8 6l8 6-8 6z',
     last: 'M18 5v14M6 6l8 6-8 6z',
     flip: 'M7 4v13M7 4L4 7M7 4l3 3M17 20V7M17 20l-3-3M17 20l3-3',
+    analyze: 'M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13zM15.5 15.5L20 20',
   };
   return `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d[kind]}"/></svg>`;
 }

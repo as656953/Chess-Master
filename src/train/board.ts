@@ -29,8 +29,8 @@ export interface PlayBoard {
   /** current position (chess.js) */
   game: Chess;
   setFen(fen: string, animate?: boolean): Promise<void>;
-  /** let the player move; resolves with the move in UCI */
-  awaitMove(): Promise<string>;
+  /** let the player move; resolves with the move in UCI. `free`: either side may move (analysis) */
+  awaitMove(opts?: { free?: boolean }): Promise<string>;
   /** play a move for the other side, animated */
   playUci(uci: string): Promise<void>;
   arrow(from: string, to: string, kind: 'good' | 'bad'): void;
@@ -56,7 +56,9 @@ export function createBoard(el: HTMLElement, fen: string, orientation: Color): P
     style: { borderType: BORDER_TYPE.thin, pieces: { file: pieceSprite() }, showCoordinates: boardPrefs().coords, animationDuration: 200 },
     extensions: [{ class: Markers, props: { autoMarkers: MARKER_TYPE.square } }, { class: Arrows }, { class: PromotionDialog }],
   });
-  const color = orientation === 'white' ? COLOR.white : COLOR.black;
+  const own = orientation === 'white' ? COLOR.white : COLOR.black;
+  /** the side whose pieces can be moved right now: the player's, or in free mode the side to move */
+  let color = own;
   let pending: { resolve: (uci: string) => void; reject: (e: Error) => void } | null = null;
   let destroyed = false;
 
@@ -144,8 +146,9 @@ export function createBoard(el: HTMLElement, fen: string, orientation: Color): P
       await board.setPosition(f, animate);
       markCheck();
     },
-    awaitMove() {
+    awaitMove(opts) {
       if (destroyed) return Promise.reject(new BoardGone());
+      color = opts?.free ? (game.turn() === 'w' ? COLOR.white : COLOR.black) : own;
       return new Promise<string>((resolve, reject) => {
         pending = { resolve, reject };
         board.enableMoveInput(handler, color);

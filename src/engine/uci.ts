@@ -163,6 +163,14 @@ export class UciEngine implements Analyzer {
     return p;
   }
 
+  /**
+   * Ask the running search to finish now: it resolves with what it has found so far. Harmless when idle (the
+   * engine ignores it), and a search still waiting in the queue isn't affected.
+   */
+  stop(): void {
+    if (!this.dead) this.t.send('stop');
+  }
+
   /** Stop the worker; every pending and future call rejects instead of hanging. */
   terminate() {
     if (this.dead) return;

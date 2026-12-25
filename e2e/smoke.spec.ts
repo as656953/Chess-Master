@@ -133,6 +133,30 @@ test('viewer coach: review a game, step through its key moments, read the idea',
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('cc:board') ?? '{}').moments)).toBe('both');
 });
 
+test('free analysis: live engine lines, play one, back to the game', async ({ page }) => {
+  await openPlayer(page);
+  await page.locator('a.tab[href="#games"]').click();
+  await page.locator('.glist .grow').first().click();
+  await expect(page.locator('.vw-main')).toBeVisible();
+  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowLeft'); // a position with moves left to play
+  await page.locator('#vw-analyze').click();
+  await expect(page.locator('#vw-analyze')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.vw-badge')).toHaveText('Analysis');
+  await expect(page.locator('.an-line')).toHaveCount(3, { timeout: 30_000 });
+  // playing a line's first move adds it to your side line and the engine starts again from there
+  const first = (await page.locator('.an-line .mono').first().textContent())!.split(' ')[0];
+  await page.locator('.an-line').first().click();
+  await expect(page.locator('.ln-mv')).toHaveCount(2);
+  await expect(page.locator('.ln-mv.on')).toHaveText(first);
+  await expect(page.locator('.an-line').first()).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('.ln-mv.on')).toHaveText('Start');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.vw-badge')).toHaveCount(0);
+  await expect(page.locator('#vw-analyze')).toHaveAttribute('aria-pressed', 'false');
+});
+
 test('works offline once loaded: reload with no network opens the saved player', async ({ page, context }) => {
   await openPlayer(page);
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));

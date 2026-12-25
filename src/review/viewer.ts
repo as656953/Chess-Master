@@ -25,6 +25,7 @@ import { BAD, coachBar, ideaLines } from './coach-panel';
 import { keyMoments, momentLabel, type KeyMoment, type MomentPly } from './moments';
 import { buildLine } from './line';
 import { openLine, type LineView } from './line-view';
+import { openAnalysis } from './analysis-view';
 import { play, cueFor } from '../train/sound';
 import { gameHref } from './route';
 import { graphSvg, icon, scrollMoveIntoList, summary } from './viewer-parts';
@@ -111,6 +112,7 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
           <button type="button" class="ghost" data-go="next" aria-label="Next move">${icon('next')}</button>
           <button type="button" class="ghost" data-go="last" aria-label="End of the game">${icon('last')}</button>
           <button type="button" class="ghost" id="vw-flip" aria-label="Flip the board">${icon('flip')}</button>
+          <button type="button" class="ghost" id="vw-analyze" aria-label="Analyze from this position" aria-pressed="false">${icon('analyze')}</button>
           <button type="button" class="ghost" id="vw-keys" aria-label="Keyboard shortcuts" aria-expanded="false">?</button>
           <button type="button" class="ghost" id="vw-set" aria-label="Board settings" aria-expanded="false">${GEAR_ICON}</button>
         </div>
@@ -136,6 +138,7 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
   board.disable();
   let cur = Math.min(plies.length - 1, Math.max(-1, startPly ?? -1));
 
+  /** Explain's line or free analysis: whatever is on the board instead of the game */
   let line: LineView | null = null;
   const myColor = game.color === 'white' ? 'w' : 'b';
 
@@ -143,6 +146,7 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
     // any move through the game closes an open engine line
     line?.close();
     line = null;
+    ctx.root.querySelector('#vw-analyze')?.setAttribute('aria-pressed', 'false');
     const prev = cur;
     cur = Math.max(-1, Math.min(plies.length - 1, i));
     const p = cur >= 0 ? plies[cur] : null;
@@ -270,6 +274,28 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
     });
   };
 
+  /** Free analysis from the position on the board; the eval bar follows the live engine. */
+  const analyze = () => {
+    if (line) { void show(cur, false); return; }
+    const p = cur >= 0 ? plies[cur] : null;
+    const bar = ctx.root.querySelector('#vw-bar') as HTMLElement | null;
+    const barText = ctx.root.querySelector('#vw-bar-t');
+    line = openAnalysis({
+      panel: ctx.root.querySelector('#vw-now') as HTMLElement,
+      boardRow: ctx.root.querySelector('.vw-boardrow') as HTMLElement,
+      board,
+      startFen: p ? p.after : START,
+      startLabel: p ? `${Math.floor(p.ply / 2) + 1}${p.ply % 2 ? '…' : '.'} ${p.san}` : 'the start position',
+      setEval: (white) => {
+        if (white === null) return;
+        if (bar) bar.style.height = `${winPercent(white)}%`;
+        if (barText) barText.textContent = evalText(white);
+      },
+      onBack: () => void show(cur, false),
+    });
+    ctx.root.querySelector('#vw-analyze')?.setAttribute('aria-pressed', 'true');
+  };
+
   /** The deck's card for this move if there is one, else a one-off card for it. */
   const cardFor = async (p: Ply, deck: readonly TrainCard[]): Promise<TrainCard> => {
     const r = p.row!;
@@ -331,6 +357,7 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
     ctx.root.querySelector('#vw-set')?.setAttribute('aria-expanded', 'true');
   }));
   ctx.root.querySelector('#vw-flip')?.addEventListener('click', () => void flip());
+  ctx.root.querySelector('#vw-analyze')?.addEventListener('click', analyze);
   const flip = async () => { await board.flip(); ctx.root.querySelector('.vw-boardrow')?.classList.toggle('flipped'); };
   ctx.root.querySelector('#vw-back')?.addEventListener('click', (e) => { e.preventDefault(); back(); });
   ctx.root.querySelector('#vw-review')?.addEventListener('click', async (e) => {
