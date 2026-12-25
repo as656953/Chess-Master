@@ -18,6 +18,19 @@ Everything runs in the browser: there's no server and no per-user cost.
   (play-outs against a strength-limited Stockfish, judged with the Lichess tablebase), opening repertoire
   (tree from your games + engine check), lessons, a progress tracker and a clock curve.
 
+**Per time control** (`src/report/timecontrol.ts`, `tc-view.ts`, `compare.ts`): a switch for Bullet, Blitz, Rapid,
+Daily and All. The report, the deep review and Train follow the chosen time control (it's in the address and remembered per
+player); "How you play by time control" compares them side by side. Daily hides clock coaching.
+
+**Games tab and game viewer** (`src/review/`): every game, filterable, opens in a viewer with an eval bar, eval graph and
+move grades, and:
+- time spent on every move with a move-times chart (Lichess style) and a coach line about time (`times.ts`, `movelist.ts`);
+- key moments to step through, yours, your opponent's or both (`moments.ts`), each with the idea behind the move in plain
+  words built only from board facts and the engine's own line (`ideas.ts`, `coach-panel.ts`), and "Learn from your mistakes";
+- Explain: the engine line played on the board move by move (`line.ts`, `line-view.ts`);
+- free analysis: move any piece and see Stockfish's top three lines live, in its own engine worker (`analysis.ts`,
+  `analysis-view.ts`).
+
 Product context and research: the "Chess coach app brief" artifact.
 
 ## Run
@@ -25,7 +38,7 @@ Product context and research: the "Chess coach app brief" artifact.
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # vitest: 233 tests, including the real WASM engine under Node
+npm test           # vitest unit tests, including the real WASM engine under Node
 npm run lint       # oxlint (see below)
 npm run typecheck  # tsc --noEmit
 npm run e2e        # Playwright smoke tests on the production build (chess-site APIs mocked)
@@ -38,7 +51,8 @@ npm run build      # tsc + vite build -> dist/ (static; any host works; includes
 src/ingest/    chess.com + Lichess fetchers, normalize to one Game type
 src/stats/     engine-free history stats
 src/engine/    UCI client, per-move review, cross-game patterns, deep re-check
-src/report/    habits, explanations, board, HTML rendering
+src/report/    habits, explanations, board, HTML rendering, time controls
+src/review/    Games tab and game viewer: times, key moments, ideas, Explain, free analysis
 src/pipeline.ts  fetch -> cache (IndexedDB) -> stats -> review
 src/store.ts     IndexedDB v2: 'kv' (games, summaries, training) + 'reviews' (one engine review per game)
 src/players.ts   recent players, background-refresh window

@@ -19,11 +19,13 @@ import { runCards, runPuzzles, setFocus, claimView, alive, THEME_LABEL } from '.
 import { lessonsFor, LESSONS, type Lesson } from './lessons';
 import type { TrainRoute } from '../report/actions';
 import { mergeSnapshot, snapshot } from './progress';
-import type { TrainCard } from './cards';
+import { deckBuiltFor, deckForTc, type TrainCard } from './cards';
+import { getItem, setItem } from '../store';
 import { pickPauseSession, scorePause } from './pause';
 import { coachNoticed } from './coach';
 import { runPause } from './pause-view';
 import { fastFor } from '../stats/think';
+import { isClockTimed } from '../report/timecontrol';
 
 export { THEME_LABEL };
 
@@ -50,13 +52,18 @@ const DAILY = { cards: 6, puzzles: 6 };
 const SPEED = { puzzles: 10, seconds: 15, below: 300 };
 const PAUSE_PER_SESSION = 8;
 
+/** The cards of the time control Train is showing (puzzle and opening cards always). */
+function tcDeck(ctx: TrainCtx, state: TrainState): TrainCard[] {
+  return deckForTc(state.deck, ctx.h.mainTimeClass, ctx.games);
+}
+
 function mainRating(h: History): number {
   const r = h.monthly.map((m) => m.ratings[h.mainTimeClass]).filter((x): x is number => !!x);
   return r.at(-1) ?? 1200;
 }
 
 function puzzleWeights(state: TrainState, ctx: TrainCtx) {
-  const fromDeck = weakThemes(state.deck).map((w) => ({ theme: PUZZLE_THEME[w.theme] ?? w.theme, weight: w.weight }));
+  const fromDeck = weakThemes(tcDeck(ctx, state)).map((w) => ({ theme: PUZZLE_THEME[w.theme] ?? w.theme, weight: w.weight }));
   const merged = new Map<string, number>();
   for (const w of fromDeck) merged.set(w.theme, (merged.get(w.theme) ?? 0) + w.weight);
   if (merged.size >= 2) return [...merged].map(([theme, weight]) => ({ theme, weight })).sort((a, b) => b.weight - a.weight).slice(0, 4);
@@ -82,15 +89,17 @@ export async function renderTrain(ctx: TrainCtx, route: TrainRoute | null = null
   window.scrollTo({ top: 0 });
   await recordProgress(ctx, state);
   if (!alive(ctx, token)) return;
-  const due = dueCards(state.deck);
+  const deck = tcDeck(ctx, state);
+  const due = dueCards(deck);
+  const elsewhere = state.deck.length - deck.length;
   const weights = puzzleWeights(state, ctx);
   const days = streak(state.days);
-  const deckReady = state.deck.some((c) => c.kind === 'mistake' || c.kind === 'punish');
+  const deckReady = deck.some((c) => c.kind === 'mistake' || c.kind === 'punish');
   const canBuild = !!ctx.review?.candidates?.length;
   const convs = ctx.review?.conversions ?? [];
   const convDone = convs.filter((c) => state.playouts[c.gameId]?.won).length;
   const habits = pickHabits(ctx.h, ctx.review?.patterns ?? null, 3, ctx.review?.think ?? null);
-  const lessons = lessonsFor(habits.map((x) => x.id), weakThemes(state.deck).map((w) => w.theme));
+  const lessons = lessonsFor(habits.map((x) => x.id), weakThemes(deck).map((w) => w.theme));
   const trainedToday = state.days.includes(todayKey());
 
   ctx.root.innerHTML = `
@@ -114,7 +123,7 @@ export async function renderTrain(ctx: TrainCtx, route: TrainRoute | null = null
       <article class="block">
         <h3>Your mistakes</h3>
         <p>${deckReady
-          ? `${due.length} card${due.length === 1 ? '' : 's'} due · ${state.deck.length} in your deck. Positions from your games where you went wrong, re-checked by the engine.`
+          ? `${due.length} card${due.length === 1 ? '' : 's'} due · ${deck.length} in your ${esc(ctx.h.mainTimeClass)} deck${elsewhere ? ` (${elsewhere} more in your other time controls)` : ''}. Positions from your games where you went wrong, re-checked by the engine.`
           : canBuild ? 'Building your deck from the mistakes in your last 50 games…' : 'Your deck appears when the deep review on the Report tab finishes.'}</p>
         <div id="deck-progress" class="progress" ${deckReady || !canBuild ? 'hidden' : ''}><div class="track"><i style="width:2%"></i></div><p class="small mut">Checking positions with Stockfish…</p></div>
         <div class="row"><button type="button" class="ghost" id="start-cards" ${due.length ? '' : 'disabled'}>${due.length ? `Review ${Math.min(due.length, CARDS_PER_SESSION)} cards` : deckReady ? 'All caught up' : 'Not ready yet'}</button></div>
@@ -169,7 +178,7 @@ export async function renderTrain(ctx: TrainCtx, route: TrainRoute | null = null
 
   const on = (sel: string, fn: () => void) => ctx.root.querySelector(sel)?.addEventListener('click', fn);
   on('#start-daily', () => void daily(ctx, state, weights));
-  on('#start-cards', () => void cardsSession(ctx, state, dueCards(state.deck).slice(0, CARDS_PER_SESSION)));
+  on('#start-cards', () => void cardsSession(ctx, state, dueCards(deck).slice(0, CARDS_PER_SESSION)));
   on('#start-puzzles', () => void puzzleSession(ctx, state, weights, PUZZLES_PER_SESSION));
   on('#start-speed', () => void speedRound(ctx, state, weights));
   on('#start-pause', () => void pauseSession(ctx, state));
@@ -224,25 +233,33 @@ export async function renderTrain(ctx: TrainCtx, route: TrainRoute | null = null
   if (!deckReady && canBuild) await buildDeck(ctx, token);
 }
 
-/** One deck build per player at a time, shared by the background start (after the review) and the Train tab. */
+/** One deck build per player and time control at a time, shared by the background start (after the review) and the Train tab. */
 const deckJobs = new Map<string, { done: Promise<void>; listeners: Set<(d: number, t: number) => void> }>();
+const deckJobKey = (site: Source, name: string, timeClass: string) => `${site}:${name.toLowerCase()}:${timeClass}`;
 
-export function ensureDeck(site: Source, name: string, review: Review, engine: () => Analyzer, rating: number): Promise<void> {
-  const key = `${site}:${name.toLowerCase()}`;
+/**
+ * Turn one time control's review into mistake cards, once. Built already if this browser says so, or if any of
+ * its candidates is a card (decks made before reviews were split by time control).
+ */
+export function ensureDeck(site: Source, name: string, review: Review, engine: () => Analyzer, rating: number, timeClass: string): Promise<void> {
+  const key = deckJobKey(site, name, timeClass);
   const running = deckJobs.get(key);
   if (running) return running.done;
   const listeners = new Set<(d: number, t: number) => void>();
+  const marker = `${site}:${name.toLowerCase()}:deck:${timeClass}`;
   const done = (async () => {
     const state = await loadTrain(site, name, rating); // the shared live object
-    if (state.deck.some((c) => c.kind === 'mistake' || c.kind === 'punish') || !review.candidates?.length) return;
+    if (!review.candidates?.length || (await getItem<boolean>(marker)) || deckBuiltFor(state.deck, review.candidates)) return;
     const eng = engine();
     const deck = await buildMistakeDeck(review.candidates, state.deck, eng, {
       onProgress: (d, t) => listeners.forEach((f) => f(d, t)),
       isCancelled: () => (eng as { stopped?: boolean }).stopped === true,
+      timeClass,
     });
     const have = new Set(state.deck.map((c) => c.id));
     state.deck.push(...deck.filter((c) => !have.has(c.id)));
     await saveTrain(site, name, state);
+    await setItem(marker, true);
   })().finally(() => deckJobs.delete(key));
   deckJobs.set(key, { done, listeners });
   return done;
@@ -250,14 +267,14 @@ export function ensureDeck(site: Source, name: string, review: Review, engine: (
 
 async function buildDeck(ctx: TrainCtx, token: number) {
   const el = ctx.root.querySelector('#deck-progress');
-  const job = ensureDeck(ctx.site, ctx.name, ctx.review!, ctx.engine, mainRating(ctx.h));
+  const job = ensureDeck(ctx.site, ctx.name, ctx.review!, ctx.engine, mainRating(ctx.h), ctx.h.mainTimeClass);
   const listener = (done: number, total: number) => {
     const bar = el?.querySelector('i') as HTMLElement | null;
     const p = el?.querySelector('p');
     if (bar) bar.style.width = `${Math.max(2, (done / Math.max(1, total)) * 100)}%`;
     if (p) p.textContent = `Checking position ${done} of ${total} with a deeper search. Only mistakes that hold up become cards.`;
   };
-  deckJobs.get(`${ctx.site}:${ctx.name.toLowerCase()}`)?.listeners.add(listener);
+  deckJobs.get(deckJobKey(ctx.site, ctx.name, ctx.h.mainTimeClass))?.listeners.add(listener);
   try {
     await job;
   } catch (e) {
@@ -393,7 +410,7 @@ async function openingPuzzles(ctx: TrainCtx, state: TrainState, tag: string, nam
 
 /** Today's session: due cards, then puzzles on the same themes. */
 async function daily(ctx: TrainCtx, state: TrainState, weights: { theme: string; weight: number }[]) {
-  const cards = dueCards(state.deck).slice(0, DAILY.cards);
+  const cards = dueCards(tcDeck(ctx, state)).slice(0, DAILY.cards);
   const lines: string[] = [];
   const score = { right: 0, total: 0 };
   if (cards.length) {
@@ -440,7 +457,9 @@ function pauseBlock(ctx: TrainCtx, state: TrainState): string {
       <p>Positions from your own games. Some needed a real think, some were routine. Nobody tells you which: play the routine ones fast and find the move that holds in the critical ones, against the clock you had.</p>
       ${last ? `<p class="small mut">Last score ${last.pct}% · best ${best}% · ${state.pause.scores.length} session${state.pause.scores.length === 1 ? '' : 's'}</p>` : ''}
     </div>
-    <div class="row">${pool.length >= 4
+    <div class="row">${!isClockTimed(ctx.h.mainTimeClass)
+      ? '<button type="button" disabled>Not for daily games</button><span class="small mut">Their clocks count days between moves, not thinking. Pick a timed control above.</span>'
+      : pool.length >= 4
       ? `<button type="button" id="start-pause">Play ${Math.min(PAUSE_PER_SESSION, pool.length)} positions</button>`
       : `<button type="button" disabled>${ctx.review ? 'Not enough timed games' : 'Ready after the deep review'}</button>`}</div>
   </article>`;
@@ -475,7 +494,7 @@ function renderLesson(ctx: TrainCtx, state: TrainState, l: Lesson) {
   claimView(ctx);
   setFocus(ctx, false);
   window.scrollTo({ top: 0 });
-  const example = state.deck.find((c) => (c.kind === 'mistake' || c.kind === 'punish') && c.themes.some((t) => l.themes.includes(t)));
+  const example = tcDeck(ctx, state).find((c) => (c.kind === 'mistake' || c.kind === 'punish') && c.themes.some((t) => l.themes.includes(t)));
   let exampleHtml = '';
   if (example?.played) {
     try {

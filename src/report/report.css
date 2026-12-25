@@ -144,3 +144,18 @@
 .steps[data-phase="fetch"] li[data-step="fetch"] { color: var(--ink); }
 .steps[data-phase="fetch"] li[data-step="fetch"] .step-dot { border-color: var(--acc-hi); box-shadow: 0 0 0 3px rgba(149, 199, 96, .25); animation: pulse 1.4s ease-in-out infinite; }
 .share-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-bottom: 0; }
+
+/* ---------- how you play by time control ---------- */
+.cmp { width: auto; }
+.cmp th, .cmp td { padding-inline: 16px; }
+.cmp th[scope="col"], .cmp td { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cmp tbody th { text-align: left; font-weight: 400; color: var(--mut); min-width: 180px; padding-left: 0; }
+/* the opening names are long: let that row wrap */
+.cmp tbody tr:last-child td { white-space: normal; min-width: 150px; }
+.cmp .cmp-cur { background: var(--panel-2); color: var(--ink); }
+.cmp-n { display: block; font-weight: 400; }
+@media (max-width: 560px) {
+  .cmp th, .cmp td { padding-inline: 8px; }
+  .cmp tbody th { min-width: 120px; padding-left: 0; }
+  .cmp tbody tr:last-child td { min-width: 104px; }
+}

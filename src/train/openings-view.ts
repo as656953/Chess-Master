@@ -1,5 +1,6 @@
 /** Openings page: repertoire by color, where results drop, engine check of usual moves, drills, opening puzzles. */
 import type { Color, Game } from '../types';
+import { loadBook } from '../openings/book';
 import { esc } from '../report/format';
 import { getItem, setItem } from '../store';
 import { Chess } from 'chess.js';
@@ -13,19 +14,6 @@ import { claimView, alive } from './drills';
 
 const MIN_NODE = 15;
 const DECISIONS_PER_COLOR = 8;
-
-let bookCache: Book | null = null;
-async function loadBook(): Promise<Book> {
-  if (bookCache) return bookCache;
-  try {
-    const res = await fetch(`${import.meta.env.BASE_URL}openings/book.json`);
-    bookCache = res.ok ? await res.json() : {};
-  } catch (e) {
-    console.warn('Opening book failed to load', e);
-    bookCache = {};
-  }
-  return bookCache as Book;
-}
 
 let puzzleIndex: { openings: string[] } | null = null;
 async function shippedOpeningTags(): Promise<Set<string>> {

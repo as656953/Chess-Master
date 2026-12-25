@@ -65,7 +65,7 @@ export function pickHabits(h: History, p: Omit<Patterns, 'worst'> | null, max = 
     out.push({
       id: 'clock',
       title: 'A clock rule',
-      body: `In ${h.mainTimeClass} you score ${pct(tt.scoreWhenLow)} once your clock drops under 10 seconds, and ${pct(tt.scoreWhenNot)} when it doesn't. That happens in ${pct(tt.share * 100)} of your games${timeouts ? `. Across all time controls, ${timeouts} of your losses were on time` : ''}. ${CLOCK_RULES[h.mainTimeClass] ?? CLOCK_RULES.blitz}`,
+      body: `In ${h.mainTimeClass} you score ${pct(tt.scoreWhenLow)} once your clock drops under 10 seconds, and ${pct(tt.scoreWhenNot)} when it doesn't. That happens in ${pct(tt.share * 100)} of your games${timeouts ? `. ${Object.keys(h.byTimeClass).length > 1 ? 'Across all time controls, you' : 'You'} lost ${timeouts} games on time` : ''}. ${CLOCK_RULES[h.mainTimeClass] ?? CLOCK_RULES.blitz}`,
       drill: 'Before each game, say your clock rule once. Play your first two games of the day at a slower time control.',
       // Measured on the whole history (the most reliable sample) and usually the root cause of the
       // engine-found habits (blunders cluster under 2:00), so a strong clock effect always leads.

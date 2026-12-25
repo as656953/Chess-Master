@@ -38,16 +38,123 @@ test('first visit: username → report → Train → a puzzle on the board', asy
   await expect(page.locator('#status')).toContainText(/Your move/, { timeout: 15_000 });
 });
 
+test('time controls: switch between them, daily hides clock coaching, the choice is remembered', async ({ page }) => {
+  // the same six games, two of them turned into a rapid and a daily game
+  const mixed = GAMES.trim().split('\n').map((l, i) =>
+    i === 0 ? l.replaceAll('"blitz"', '"rapid"') : i === 1 ? l.replaceAll('"blitz"', '"correspondence"') : l).join('\n');
+  await page.route('https://lichess.org/api/games/user/**', (r) =>
+    r.fulfill({ status: 200, contentType: 'application/x-ndjson', body: mixed }));
+  await openPlayer(page);
+  const bar = page.locator('.tc-bar');
+  await expect(bar.locator('.tc-seg')).toHaveText([/Blitz\s*4/, /Rapid\s*1/, /Daily\s*1/, /All\s*6/]);
+  await expect(bar.locator('[aria-current="true"]')).toHaveText(/Blitz/);
+
+  await bar.getByText('Rapid').click();
+  await expect(page).toHaveURL(/#report\?tc=rapid$/);
+  await expect(bar.locator('[aria-current="true"]')).toHaveText(/Rapid/);
+  await expect(page.locator('.who')).toContainText('6 games'); // the header still counts every game
+
+  await bar.getByText('Daily').click();
+  await expect(page.locator('.poster h1')).toBeVisible();
+  await expect(page.locator('#think')).toHaveCount(0);
+  await expect(page.locator('.clock')).toHaveCount(0);
+
+  await bar.getByText('All').click();
+  await expect(page.locator('#review-slot')).toContainText('every game together');
+
+  // remembered: the plain Report tab comes back to All
+  await page.locator('a.tab[href="#games"]').click();
+  await page.locator('a.tab[href="#report"]').click();
+  await expect(page.locator('.tc-bar [aria-current="true"]')).toHaveText(/All/);
+});
+
 test('games tab: open a game and step through it with the keyboard', async ({ page }) => {
   await openPlayer(page);
   await page.locator('a.tab[href="#games"]').click();
   await expect(page.locator('.glist .grow')).toHaveCount(6);
   await page.locator('.glist .grow').first().click();
   await expect(page.locator('.vw-main')).toBeVisible();
+  // time spent on every move, a move-times chart, and the opening's book moves marked
+  await expect(page.locator('.mv-b .mv-s').first()).toHaveText(/^\d+(\.\d)?s$|^\d+:\d\d$/);
+  await expect(page.locator('.vw-tchart rect[x]').first()).toBeAttached();
+  await expect(page.locator('.mv-b[data-ply="0"] .mq')).toHaveAttribute('title', 'Book move');
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('.mv-b.on')).toHaveAttribute('data-ply', '0');
+  await expect(page.locator('#vw-now')).toContainText(/took \d/);
+  // clicking the chart jumps to that move
+  const chart = page.locator('.vw-tchart');
+  const box = (await chart.boundingBox())!;
+  await chart.click({ position: { x: box.width * 0.5, y: box.height / 2 } });
+  await expect(page.locator('.mv-b.on')).not.toHaveAttribute('data-ply', '0');
   await page.keyboard.press('End');
   await expect(page).toHaveURL(/\?ply=\d+$/);
+});
+
+test('viewer coach: review a game, step through its key moments, read the idea', async ({ page }) => {
+  await openPlayer(page);
+  await page.locator('a.tab[href="#games"]').click();
+  await page.locator('.glist .grow').first().click();
+  // the game may already be reviewed by the background deep review; if not, review it here
+  await expect(page.locator('#vw-review, #km-count').first()).toBeVisible({ timeout: 30_000 });
+  const reviewBtn = page.locator('#vw-review');
+  if (await reviewBtn.isVisible()) await reviewBtn.click();
+  await expect(page.locator('#km-count')).toBeVisible({ timeout: 60_000 });
+  // switch to both sides so the game is sure to have moments, then step to the first
+  await page.locator('[data-kmf="both"]').click();
+  await expect(page.locator('[data-kmf="both"]')).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Home');
+  await page.locator('[data-km="next"]').click();
+  await expect(page.locator('#km-count')).toHaveText(/^Key moment 1 of \d+$/);
+  await expect(page.locator('#vw-now .km-why')).toBeVisible();
+  // the coach stays quiet when no board fact fits, so look through the moments for one with an idea
+  let ideas = 0;
+  for (let i = 0; i < 6 && !ideas; i++) {
+    ideas = await page.locator('#vw-now .idea').count();
+    const next = page.locator('[data-km="next"]');
+    if (!ideas && await next.isEnabled()) await next.click();
+  }
+  expect(ideas).toBeGreaterThan(0);
+  // Explain plays the engine line on the board, marked as a variation; Esc goes back to the game
+  await page.locator('[data-km="prev"]').click().catch(() => {});
+  await page.locator('[data-km="next"]').click().catch(() => {});
+  const explain = page.locator('#vw-explain');
+  await expect(explain).toBeVisible();
+  await explain.click();
+  await expect(page.locator('.vw-badge')).toHaveText('Variation');
+  await expect(page.locator('.ln-mv.on')).toHaveAttribute('data-step', '0');
+  if (await page.locator('.ln-mv').count() > 1) {
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('.ln-mv.on')).toHaveAttribute('data-step', '1');
+  }
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.vw-badge')).toHaveCount(0);
+  await expect(page.locator('#vw-now .now-head')).toBeVisible();
+  // the choice is remembered for the next game
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('cc:board') ?? '{}').moments)).toBe('both');
+});
+
+test('free analysis: live engine lines, play one, back to the game', async ({ page }) => {
+  await openPlayer(page);
+  await page.locator('a.tab[href="#games"]').click();
+  await page.locator('.glist .grow').first().click();
+  await expect(page.locator('.vw-main')).toBeVisible();
+  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowLeft'); // a position with moves left to play
+  await page.locator('#vw-analyze').click();
+  await expect(page.locator('#vw-analyze')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.vw-badge')).toHaveText('Analysis');
+  await expect(page.locator('.an-line')).toHaveCount(3, { timeout: 30_000 });
+  // playing a line's first move adds it to your side line and the engine starts again from there
+  const first = (await page.locator('.an-line .mono').first().textContent())!.split(' ')[0];
+  await page.locator('.an-line').first().click();
+  await expect(page.locator('.ln-mv')).toHaveCount(2);
+  await expect(page.locator('.ln-mv.on')).toHaveText(first);
+  await expect(page.locator('.an-line').first()).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('.ln-mv.on')).toHaveText('Start');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.vw-badge')).toHaveCount(0);
+  await expect(page.locator('#vw-analyze')).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('works offline once loaded: reload with no network opens the saved player', async ({ page, context }) => {

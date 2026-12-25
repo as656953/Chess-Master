@@ -10,6 +10,8 @@ import type { Game, Source } from './types';
 import { deepReview, history, loadGames, pickForReview, recentPlayers, rememberPlayer, forgetPlayer, LICHESS_MAX, type Loaded, type Review } from './pipeline';
 import { isStale, timeAgo, type PlayerEntry } from './players';
 import { renderReport, reviewProgressHtml, header, SITE_NAME } from './report/render';
+import { fillCompare, revealTc, tcView, type ReviewEntry } from './report/tc-view';
+import { gamesFor, hashTab, viewFor } from './report/timecontrol';
 import { renderTrain, ensureDeck, refreshDueBadge } from './train/view';
 import { leaveTrain } from './train/drills';
 import { leaveViewer, renderViewer } from './review/viewer';
@@ -33,8 +35,13 @@ import { pickHabits, headline } from './report/habits';
 const app = document.getElementById('app') as HTMLElement;
 let engine: UciEngine | null = null;
 let runId = 0;
-/** the player whose report is on screen, for tab switches */
-let current: { site: Source; name: string; games: Game[]; review: Review | null } | null = null;
+/** the player whose report is on screen, for tab switches; reviews by time control */
+let current: { site: Source; name: string; games: Game[]; reviews: Map<string, ReviewEntry> } | null = null;
+/** the time control whose review the screen is showing (null on Games and on "All") */
+let shownTc: string | null = null;
+/** the time control whose review the screen needs (Games uses the main one); any other review stops to free the engine */
+let wantedTc: string | null = null;
+const reviewsRunning = new Map<string, Promise<void>>();
 
 const getEngine = () => (engine ??= createBrowserEngine());
 
@@ -47,7 +54,7 @@ function showPage(id: PageId) {
   window.scrollTo({ top: 0 });
   app.querySelector('[data-back]')?.addEventListener('click', (e) => {
     e.preventDefault();
-    if (current) { history_replace('report'); show(current.site, current.name, current.games, current.review); } else landing();
+    if (current) { history_replace('report'); show(current.site, current.name, current.games); } else landing();
   });
 }
 
@@ -62,7 +69,7 @@ function showAccount(page: AccountPage) {
   leaveAccount = renderAccountPage(app, page, () => {
     leaveAccount?.();
     leaveAccount = null;
-    if (current) { history_replace('report'); show(current.site, current.name, current.games, current.review); return; }
+    if (current) { history_replace('report'); show(current.site, current.name, current.games); return; }
     // opened straight on this page (a magic-link sign-in lands here): go back to the last player, like a fresh visit
     history_replace('');
     void boot();
@@ -83,7 +90,7 @@ window.addEventListener('hashchange', () => {
     void start(shared.site, shared.name, false);
     return;
   }
-  if (current) { show(current.site, current.name, current.games, current.review); return; }
+  if (current) { show(current.site, current.name, current.games); return; }
   // no player on screen yet (the app was opened on Account, About…): a report/train/games link resumes the last one
   if (/^#(report|train|games)/.test(location.hash)) void boot();
 });
@@ -223,42 +230,67 @@ async function start(site: Source, name: string, refresh: boolean) {
     return;
   }
   void rememberPlayer(site, name, loaded);
-  show(site, name, loaded.games, null);
-  await runReview(id, site, name, loaded.games);
+  await show(site, name, loaded.games);
   // shown from this browser's cache: now quietly ask the site for anything played since
   if (id === runId && loaded.fromCache && isStale(loaded.fetchedAt)) await topUp(id, site, name, loaded.games.length);
 }
 
-/** Deep review (incremental: only games not reviewed before go to the engine), then the Train deck. */
-async function runReview(id: number, site: Source, name: string, games: Game[]) {
-  const h = history(games);
-  const pick = pickForReview(games, h);
+/** One deep review per time control at a time: a second request for the same one waits for the first. */
+function ensureReview(id: number, site: Source, name: string, games: Game[], tc: string, mainTc: string): Promise<void> {
+  const k = `${id}:${tc}:${games.length}`;
+  const running = reviewsRunning.get(k);
+  if (running) return running;
+  const p = runReview(id, site, name, games, tc, mainTc).then((stopped) => {
+    reviewsRunning.delete(k);
+    // stopped because the player switched away and has already switched back: carry on (finished games are saved)
+    if (stopped && id === runId && wantedTc === tc && current?.name === name) return show(site, name, current.games);
+  });
+  reviewsRunning.set(k, p);
+  return p;
+}
+
+/**
+ * Deep review of one time control (incremental: only games not reviewed before go to the engine), then the Train
+ * deck. Resolves true if it stopped early because another time control (or player) took over the engine.
+ */
+async function runReview(id: number, site: Source, name: string, games: Game[], tc: string, mainTc: string): Promise<boolean> {
+  const onScreen = () => id === runId && shownTc === tc && current?.name === name;
+  const pick = pickForReview(games, tc);
   if (!pick.length) {
-    const slot = document.getElementById('review-slot');
-    if (slot) slot.innerHTML = '<div class="wrap"><p class="mut">Not enough recent games with moves to run a deep review.</p></div>';
-    return;
+    current?.reviews.set(tc, { review: null, games: games.length });
+    if (onScreen()) noReviewNote();
+    return false;
   }
   try {
     const review = await deepReview(site, name, pick, getEngine(), (p) => {
-      if (id !== runId) return;
+      if (!onScreen()) return;
       const el = document.getElementById('review-progress');
       if (!el) return;
       const { pct, text } = reviewProgressHtml(p);
       document.getElementById('review-steps')?.setAttribute('data-phase', p.phase);
       (el.querySelector('i') as HTMLElement).style.width = `${pct}%`;
       (el.querySelector('p') as HTMLElement).textContent = text;
-    }, () => id !== runId);
-    if (review && id === runId) {
-      show(site, name, games, review);
-      // get the Train deck ready in the background so the tab opens instantly
-      const r = h.monthly.map((m) => m.ratings[h.mainTimeClass]).filter(Boolean).at(-1) ?? 1200;
-      ensureDeck(site, name, review, getEngine, r).catch((e) => console.warn('Background deck build failed', e));
-    }
+    }, () => id !== runId || wantedTc !== tc, { timeClass: tc, main: tc === mainTc });
+    if (!review) return true;
+    if (id !== runId || current?.name !== name) return false;
+    current.reviews.set(tc, { review, games: games.length });
+    if (onScreen()) void show(site, name, current.games);
+    // get the Train deck ready in the background so the tab opens instantly
+    const h = history(gamesFor(games, tc));
+    const r = h.monthly.map((m) => m.ratings[tc]).filter(Boolean).at(-1) ?? 1200;
+    ensureDeck(site, name, review, getEngine, r, tc).catch((e) => console.warn('Background deck build failed', e));
+    return false;
   } catch (e) {
     console.error('Deep review failed', e);
     const slot = document.getElementById('review-slot');
-    if (slot && id === runId) slot.innerHTML = '<div class="wrap"><p class="err">The engine couldn’t finish in this browser. The history report above is still complete.</p></div>';
+    if (slot && onScreen()) slot.innerHTML = '<div class="wrap"><p class="err">The engine couldn’t finish in this browser. The history report above is still complete.</p></div>';
+    return false;
   }
+}
+
+function noReviewNote() {
+  const slot = document.getElementById('review-slot');
+  if (slot) slot.innerHTML = '<div class="wrap"><p class="mut">Not enough recent games with moves in this time control to run a deep review.</p></div>';
 }
 
 /** Background refresh for a cached player: fetch only new games, re-review only those, then say so. */
@@ -274,9 +306,9 @@ async function topUp(id: number, site: Source, name: string, before: number) {
   void rememberPlayer(site, name, loaded);
   const added = loaded.games.length - before;
   if (added <= 0) return;
-  if (current) current = { ...current, games: loaded.games };
+  if (current?.name !== name) return;
   toast(`${int(added)} new ${added === 1 ? 'game' : 'games'} since your last visit. Updating your report…`);
-  await runReview(id, site, name, loaded.games);
+  await show(site, name, loaded.games);
   if (id === runId) toast('Report updated with your latest games.');
 }
 
@@ -301,63 +333,83 @@ function toast(msg: string) {
 /** Which Games view is on screen ('list' or a game id), so a background re-render can leave it alone. */
 let gamesShown = '';
 
-function show(site: Source, name: string, games: Game[], review: Review | null) {
-  const onTrain = location.hash === '#train' || location.hash.startsWith('#train/');
+/** Draw the current tab. Returns the deep review it started (or is waiting on), so a load can wait for it. */
+function show(site: Source, name: string, games: Game[]): Promise<void> | undefined {
+  const onTrain = hashTab(location.hash) === '#train' || location.hash.startsWith('#train/');
   const route = parseTrainRoute(location.hash);
   const gamesRoute = parseGamesRoute(location.hash);
   const samePlayer = current?.site === site && current?.name === name;
   const sameView = samePlayer && onTrain;
-  current = { site, name, games, review };
-  const h = history(games);
+  current = { site, name, games, reviews: samePlayer && current ? current.reviews : new Map() };
   const id = runId;
   if (gamesRoute) {
+    const all = history(games);
+    const mainTc = all.mainTimeClass;
+    shownTc = null;
+    wantedTc = mainTc;
+    const main = current.reviews.get(mainTc);
+    const pending = main?.games === games.length ? undefined : ensureReview(id, site, name, games, mainTc, mainTc);
     // a review finishing in the background mustn't yank someone out of the game they're stepping through;
     // navigating to another game or to the list (a different key) always renders
     const key = gamesRoute.view === 'list' ? 'list' : gamesRoute.id;
-    if (samePlayer && key === gamesShown && document.querySelector('.vw-main, .drill, .glist')) return;
+    if (samePlayer && key === gamesShown && document.querySelector('.vw-main, .drill, .glist')) return pending;
     gamesShown = key;
     leaveTrain();
     leaveViewer();
-    app.innerHTML = `<main>${header({ site, name, h }, 'games')}<div id="games-root"></div></main>`;
+    app.innerHTML = `<main>${header({ site, name, h: all }, 'games')}<div id="games-root"></div></main>`;
     bindHeader(site, name);
     const gctx = {
-      site, name, h, games,
-      get review() { return current?.name === name ? current.review : review; },
+      site, name, h: all, games,
+      get review() { return current?.name === name ? current.reviews.get(mainTc)?.review ?? null : null; },
       engine: getEngine, root: document.getElementById('games-root') as HTMLElement,
       isCurrent: () => id === runId && location.hash.startsWith('#games') && current?.name === name,
     };
     const game = gamesRoute.view === 'game' ? games.find((g) => g.id === gamesRoute.id) : undefined;
     if (game && gamesRoute.view === 'game') void renderViewer(gctx, game, gamesRoute.ply, () => { location.hash = '#games'; });
     else void renderGames(gctx);
-    return;
+    return pending;
   }
+  const v = tcView(site, name, games, onTrain ? 'train' : 'report', current.reviews);
+  shownTc = v.reviewTc;
+  wantedTc = v.reviewTc;
+  const pending = v.reviewTc && v.entry?.games !== games.length ? ensureReview(id, site, name, games, v.reviewTc, v.mainTc) : undefined;
+  const view = viewFor(v.tc, v.h, v.entry?.review ?? null);
   if (onTrain) {
     // a habit's deep link runs once: the address goes back to #train, so a reload shows Train home
     if (route) window.history.replaceState(null, '', '#train');
     // don't interrupt a drill in progress when the review finishes in the background
-    if (!route && sameView && document.querySelector('.drill')) return;
+    if (!route && sameView && document.querySelector('.drill')) return pending;
     leaveTrain();
     leaveViewer();
     gamesShown = '';
-    app.innerHTML = `<main>${header({ site, name, h }, 'train')}<div id="train-root"></div></main>`;
+    app.innerHTML = `<main>${header({ site, name, h: v.all }, 'train')}${v.bar}<div id="train-root"></div></main>`;
     bindHeader(site, name);
+    revealTc();
+    const reviewTc = v.reviewTc;
     void renderTrain({
-      site, name, h, games,
-      get review() { return current?.name === name ? current.review : review; },
+      site, name, h: view.h, games,
+      get review() {
+        const e = current?.name === name && reviewTc ? current.reviews.get(reviewTc) : undefined;
+        return viewFor(v.tc, v.h, e?.review ?? null).review;
+      },
       engine: getEngine, root: document.getElementById('train-root') as HTMLElement,
-      isCurrent: () => id === runId && location.hash === '#train' && current?.name === name,
+      isCurrent: () => id === runId && hashTab(location.hash) === '#train' && current?.name === name,
     }, route);
-    return;
+    return pending;
   }
   leaveTrain(); // leaving Train mid-drill: destroy its board / sparring engine
   leaveViewer();
   gamesShown = '';
   const scrollY = window.scrollY;
-  app.innerHTML = `<main>${renderReport({ site, name, h, review })}</main>`;
-  if (review) window.scrollTo({ top: scrollY });
+  app.innerHTML = `<main>${renderReport({ site, name, h: view.h, hAll: v.all, review: view.review, tc: v.tc, tcBar: v.bar })}</main>`;
+  if (view.review || samePlayer) window.scrollTo({ top: scrollY });
+  if (v.entry && v.entry.review === null && v.entry.games === games.length) noReviewNote();
   bindHeader(site, name);
   bindJumps();
-  bindShare(site, name, h, review);
+  bindShare(site, name, view.h, view.review);
+  revealTc();
+  void fillCompare(() => id === runId, site, name, games, v.tc, current.reviews);
+  return pending;
 }
 
 /** The report's Share button: a card image in the report's look, plus a link that opens this report. */
@@ -407,7 +459,7 @@ function bindHeader(site: Source, name: string) {
     bindSettings(pop, () => {
       if (!current || document.querySelector('.drill')) return;
       gamesShown = ''; // a settings change is a deliberate redraw, not a background refresh
-      show(current.site, current.name, current.games, current.review);
+      show(current.site, current.name, current.games);
     });
   }
   document.getElementById('refresh')?.addEventListener('click', () => void start(site, name, true));
@@ -464,7 +516,7 @@ async function boot() {
     return;
   }
   const last = readPrefs();
-  if ((location.hash === '#report' || location.hash.startsWith('#train') || location.hash.startsWith('#games')) && validName(last.name)) {
+  if ((hashTab(location.hash) === '#report' || location.hash.startsWith('#train') || location.hash.startsWith('#games')) && validName(last.name)) {
     void start(last.site, last.name, false);
     return;
   }
@@ -483,8 +535,8 @@ async function boot() {
 window.addEventListener('cc:train-merged', (e) => {
   const { site, name } = (e as CustomEvent<{ site: Source; name: string }>).detail;
   if (!current || current.site !== site || current.name.toLowerCase() !== name.toLowerCase()) return;
-  if (location.hash !== '#train' || document.querySelector('.drill')) return;
-  show(current.site, current.name, current.games, current.review);
+  if (hashTab(location.hash) !== '#train' || document.querySelector('.drill')) return;
+  show(current.site, current.name, current.games);
 });
 
 applyBoardPrefs();

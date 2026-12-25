@@ -5,8 +5,13 @@
 import { Chess } from 'chess.js';
 import type { Game } from '../types';
 import type { MoveRow } from '../engine/review';
-import { classifyMoves, gradeCounts, GRADE_INFO, type MoveGrade } from '../engine/classify';
-import { gameAccuracy, whiteEvals, winPercent } from '../engine/accuracy';
+import { classifyMoves, GRADE_INFO } from '../engine/classify';
+import type { Book } from '../openings/tree';
+import { bookDepth, loadBook } from '../openings/book';
+import { fastFor } from '../stats/think';
+import { forcedPlies, medianCritical, plyTimes, secsText, timeNote } from './times';
+import { CHART_W, chip, moveList, timesChart, type ListPly } from './movelist';
+import { whiteEvals, winPercent } from '../engine/accuracy';
 import { storedReview, reviewOneGame } from '../pipeline';
 import { createBoard, type PlayBoard } from '../train/board';
 import { claimView, alive, runCards } from '../train/drills';
@@ -15,13 +20,17 @@ import { cardId, type TrainCard } from '../train/cards';
 import { newSrsCard } from '../train/srs';
 import type { TrainCtx } from '../train/view';
 import { clockText, esc, int, pawns } from '../report/format';
-import { settingsPanel, bindSettings, GEAR_ICON } from './settings';
+import { settingsPanel, bindSettings, boardPrefs, setMomentFilter, GEAR_ICON } from './settings';
+import { BAD, coachBar, ideaLines } from './coach-panel';
+import { keyMoments, momentLabel, type KeyMoment, type MomentPly } from './moments';
+import { buildLine } from './line';
+import { openLine, type LineView } from './line-view';
+import { openAnalysis } from './analysis-view';
 import { play, cueFor } from '../train/sound';
 import { gameHref } from './route';
+import { graphSvg, icon, scrollMoveIntoList, summary } from './viewer-parts';
 
-interface Ply {
-  ply: number;
-  san: string;
+interface Ply extends ListPly {
   flags: string;
   captured?: string;
   from: string;
@@ -29,12 +38,8 @@ interface Ply {
   before: string;
   after: string;
   row: MoveRow | null;
-  grade: MoveGrade | null;
 }
 
-/** Grades worth a chip in the move list; the rest stay quiet so the mistakes stand out. */
-const LOUD: ReadonlySet<MoveGrade> = new Set(['great', 'inaccuracy', 'mistake', 'miss', 'blunder']);
-const BAD: ReadonlySet<MoveGrade> = new Set(['inaccuracy', 'mistake', 'miss', 'blunder']);
 const START = new Chess().fen();
 
 let live: { board: PlayBoard; off: () => void } | null = null;
@@ -46,7 +51,7 @@ export function leaveViewer(): void {
   live = null;
 }
 
-function readPlies(game: Game, moves: readonly MoveRow[] | null): Ply[] {
+function readPlies(game: Game, moves: readonly MoveRow[] | null, book: Book): Ply[] {
   const c = new Chess();
   try {
     c.loadPgn(game.pgn);
@@ -54,73 +59,36 @@ function readPlies(game: Game, moves: readonly MoveRow[] | null): Ply[] {
     console.warn('Could not read this game', game.url, e);
     return [];
   }
+  const hist = c.history({ verbose: true });
   const grades = moves ? classifyMoves(moves) : [];
-  return c.history({ verbose: true }).map((h, i) => ({
+  const times = plyTimes(game, moves ?? [], hist.length);
+  const forced = forcedPlies(hist.map((h) => h.before));
+  const inBook = bookDepth(book, hist.map((h) => h.san));
+  return hist.map((h, i) => ({
     ply: i, san: h.san, flags: h.flags, captured: h.captured, from: h.from, to: h.to, before: h.before, after: h.after,
-    row: moves?.[i] ?? null, grade: grades[i] ?? null,
+    row: moves?.[i] ?? null, grade: grades[i] ?? null, book: i < inBook, forced: forced[i], time: times[i],
   }));
 }
 
 const evalText = (cp: number) => (Math.abs(cp) >= 9000 ? `${cp > 0 ? '' : '−'}M${10000 - Math.abs(cp)}` : pawns(cp));
-
-function chip(g: MoveGrade, named = false): string {
-  const i = GRADE_INFO[g];
-  if (named) return `<span class="mg ${i.cls}" aria-hidden="true">${esc(i.glyph)}</span>`;
-  return `<span class="mg ${i.cls}" title="${esc(i.name)}"><span aria-hidden="true">${esc(i.glyph)}</span><span class="sr">${esc(i.name)}</span></span>`;
-}
-
-/** Eval graph: White's win% over the game, mistakes dotted, click to jump. */
-function graphSvg(wp: number[], plies: Ply[]): string {
-  const W = 600, H = 96, n = Math.max(1, wp.length - 1);
-  const x = (i: number) => (i / n) * W;
-  const y = (p: number) => H - (p / 100) * H;
-  const line = wp.map((p, i) => `${x(i).toFixed(1)},${y(p).toFixed(1)}`).join(' ');
-  const dots = plies.filter((p) => p.grade && (p.grade === 'mistake' || p.grade === 'blunder' || p.grade === 'miss'))
-    .map((p) => `<circle cx="${x(p.ply + 1).toFixed(1)}" cy="${y(wp[p.ply + 1]).toFixed(1)}" r="4" class="${GRADE_INFO[p.grade!].cls}"/>`).join('');
-  return `<svg class="vw-graph" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Evaluation over the game; click to jump to a move">
-    <rect width="${W}" height="${H}" class="g-bg"/>
-    <polygon points="0,${H} ${line} ${W},${H}" class="g-white"/>
-    <line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" class="g-mid"/>
-    ${dots}<line id="vw-cursor" x1="0" x2="0" y1="0" y2="${H}" class="g-cursor"/>
-  </svg>`;
-}
-
-function summary(game: Game, plies: Ply[], name: string): string {
-  const rows = plies.map((p) => p.row).filter((r): r is MoveRow => !!r);
-  if (rows.length !== plies.length || !plies.length) return '';
-  const acc = gameAccuracy(rows);
-  const mine = game.color === 'white' ? acc.white : acc.black;
-  const theirs = game.color === 'white' ? acc.black : acc.white;
-  const counts = gradeCounts(rows, plies.map((p) => p.grade!));
-  const order: MoveGrade[] = ['great', 'best', 'excellent', 'good', 'inaccuracy', 'mistake', 'miss', 'blunder'];
-  return `<div class="vw-acc">
-    <div class="acc-pair"><div><span class="acc-v">${mine === null ? '–' : mine.toFixed(1)}</span><span class="small mut">${esc(name)}</span></div>
-      <div><span class="acc-v them">${theirs === null ? '–' : theirs.toFixed(1)}</span><span class="small mut">${esc(game.opp)}</span></div></div>
-    <p class="small mut acc-note">Accuracy, the Lichess way: how much of your winning chances each move kept.</p>
-    <table class="grades"><tbody>${order.filter((g) => counts.user[g] || counts.opp[g]).map((g) =>
-      `<tr><td class="num">${counts.user[g]}</td><td>${chip(g, true)} ${esc(GRADE_INFO[g].name)}</td><td class="num">${counts.opp[g]}</td></tr>`).join('')}</tbody></table>
-  </div>`;
-}
-
-function moveList(plies: Ply[]): string {
-  const rows: string[] = [];
-  for (let i = 0; i < plies.length; i += 2) {
-    const cell = (p: Ply | undefined) => p
-      ? `<button type="button" class="mv-b" data-ply="${p.ply}"><span class="mono">${esc(p.san)}</span>${p.grade && LOUD.has(p.grade) ? chip(p.grade) : ''}</button>`
-      : '<span></span>';
-    rows.push(`<li><span class="mv-n">${i / 2 + 1}.</span>${cell(plies[i])}${cell(plies[i + 1])}</li>`);
-  }
-  return `<ol class="vw-moves">${rows.join('')}</ol>`;
-}
 
 const SHORTCUTS = '<dl class="keys-list"><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Previous / next move</dd><dt><kbd>Home</kbd> <kbd>End</kbd></dt><dd>Start / end of the game</dd><dt><kbd>F</kbd></dt><dd>Flip the board</dd><dt><kbd>?</kbd></dt><dd>Show these keys</dd></dl>';
 
 export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number | null, back: () => void): Promise<void> {
   leaveViewer();
   const token = claimView(ctx);
-  const review = await storedReview(ctx.site, ctx.name, game);
+  const [review, book] = await Promise.all([storedReview(ctx.site, ctx.name, game), loadBook()]);
   if (!alive(ctx, token)) return;
-  const plies = readPlies(game, review?.moves ?? null);
+  const plies = readPlies(game, review?.moves ?? null, book);
+  const fast = fastFor(game.timeClass);
+  const critMedian = medianCritical(plies.map((p) => p.time));
+  const mineAt = (ply: number) => (ply % 2 === 0) === (game.color === 'white');
+  const momentPlies: MomentPly[] = plies.map((p) => ({ ply: p.ply, mine: mineAt(p.ply), grade: p.grade, time: p.time }));
+  let filter = boardPrefs().moments;
+  let moments: KeyMoment[] = review ? keyMoments(momentPlies, filter, 6, fast) : [];
+  // "Learn from your mistakes": every key moment of yours with an engine move to find
+  const learnable = review ? keyMoments(momentPlies, 'you', 6, fast).map((k) => plies[k.ply])
+    .filter((p) => p.grade && BAD.has(p.grade) && p.row?.bestFrom && p.row.bestTo) : [];
   const wp = review ? whiteEvals(review.moves).map(winPercent) : [];
   const evals = review ? whiteEvals(review.moves) : [];
   const date = new Date(game.end).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
@@ -144,6 +112,7 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
           <button type="button" class="ghost" data-go="next" aria-label="Next move">${icon('next')}</button>
           <button type="button" class="ghost" data-go="last" aria-label="End of the game">${icon('last')}</button>
           <button type="button" class="ghost" id="vw-flip" aria-label="Flip the board">${icon('flip')}</button>
+          <button type="button" class="ghost" id="vw-analyze" aria-label="Analyze from this position" aria-pressed="false">${icon('analyze')}</button>
           <button type="button" class="ghost" id="vw-keys" aria-label="Keyboard shortcuts" aria-expanded="false">?</button>
           <button type="button" class="ghost" id="vw-set" aria-label="Board settings" aria-expanded="false">${GEAR_ICON}</button>
         </div>
@@ -151,11 +120,14 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
         <form id="vw-set-box" class="keys-box settings" hidden onsubmit="return false">${settingsPanel()}</form>
       </div>
       <aside class="vw-side">
-        ${review ? summary(game, plies, ctx.name) + graphSvg(wp, plies) : `<div class="vw-unreviewed">
-          <p><strong>This game hasn’t been checked by Stockfish yet.</strong> You can step through it now, or review it: move grades, accuracy and the engine’s better moves, in about ${Math.max(5, Math.round(plies.length / 8))} seconds.</p>
+        ${review ? `<div id="vw-coach-slot">${coachBar(moments, filter, learnable.length)}</div>` : ''}
+        <div class="vw-now" id="vw-now" aria-live="polite"></div>
+        ${review ? '' : `<div class="vw-unreviewed">
+          <p><strong>This game hasn’t been checked by Stockfish yet.</strong> You can step through it now, or review it: move grades, accuracy, key moments and the engine’s better moves, in about ${Math.max(5, Math.round(plies.length / 8))} seconds.</p>
           <button type="button" id="vw-review">Review this game</button>
           <div id="vw-review-p" class="progress" hidden><div class="track"><i style="width:2%"></i></div></div></div>`}
-        <div class="vw-now" id="vw-now" aria-live="polite"></div>
+        ${review ? `<details class="vw-acc-box"${window.matchMedia('(max-width: 960px)').matches ? '' : ' open'}><summary>Accuracy and move grades</summary>${summary(game, plies, ctx.name)}</details>${graphSvg(wp, plies)}` : ''}
+        ${timesChart(plies)}
         ${moveList(plies)}
       </aside>
     </div>
@@ -166,7 +138,15 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
   board.disable();
   let cur = Math.min(plies.length - 1, Math.max(-1, startPly ?? -1));
 
+  /** Explain's line or free analysis: whatever is on the board instead of the game */
+  let line: LineView | null = null;
+  const myColor = game.color === 'white' ? 'w' : 'b';
+
   const show = async (i: number, animate: boolean) => {
+    // any move through the game closes an open engine line
+    line?.close();
+    line = null;
+    ctx.root.querySelector('#vw-analyze')?.setAttribute('aria-pressed', 'false');
     const prev = cur;
     cur = Math.max(-1, Math.min(plies.length - 1, i));
     const p = cur >= 0 ? plies[cur] : null;
@@ -181,6 +161,11 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
     if (p?.grade && BAD.has(p.grade) && p.row?.bestFrom && p.row.bestTo) board.arrow(p.row.bestFrom, p.row.bestTo, 'good');
     ctx.root.querySelectorAll('.mv-b').forEach((b) => b.classList.toggle('on', Number((b as HTMLElement).dataset.ply) === cur));
     scrollMoveIntoList(ctx.root.querySelector(`.mv-b[data-ply="${cur}"]`));
+    const tx = ((cur + 0.5) / Math.max(1, plies.length)) * CHART_W;
+    const tcursor = ctx.root.querySelector('#vw-tcursor');
+    tcursor?.setAttribute('x1', String(tx));
+    tcursor?.setAttribute('x2', String(tx));
+    tcursor?.setAttribute('visibility', cur >= 0 ? 'visible' : 'hidden');
     if (review) {
       const cp = evals[cur + 1] ?? 0;
       const bar = ctx.root.querySelector('#vw-bar') as HTMLElement | null;
@@ -193,7 +178,42 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
       cursor?.setAttribute('x2', String(x));
     }
     nowPanel(p);
+    coachState();
     history.replaceState(null, '', gameHref(game.id, cur >= 0 ? cur : null));
+  };
+
+  /** "Key moment 2 of 5", and Previous / Next only where there is one to go to. */
+  const coachState = () => {
+    const i = moments.findIndex((k) => k.ply === cur);
+    const count = ctx.root.querySelector('#km-count');
+    if (count && moments.length) count.textContent = i >= 0 ? `Key moment ${i + 1} of ${moments.length}` : `${moments.length} key moment${moments.length === 1 ? '' : 's'}`;
+    const prev = ctx.root.querySelector<HTMLButtonElement>('[data-km="prev"]');
+    const next = ctx.root.querySelector<HTMLButtonElement>('[data-km="next"]');
+    if (prev) prev.disabled = !moments.some((k) => k.ply < cur);
+    if (next) next.disabled = !moments.some((k) => k.ply > cur);
+  };
+
+  const bindCoach = () => {
+    ctx.root.querySelector('[data-km="prev"]')?.addEventListener('click', () => {
+      const k = moments.findLast((x) => x.ply < cur);
+      if (k) void show(k.ply, false);
+    });
+    ctx.root.querySelector('[data-km="next"]')?.addEventListener('click', () => {
+      const k = moments.find((x) => x.ply > cur);
+      if (k) void show(k.ply, false);
+    });
+    ctx.root.querySelectorAll<HTMLButtonElement>('[data-kmf]').forEach((b) => b.addEventListener('click', () => {
+      filter = b.dataset.kmf as typeof filter;
+      setMomentFilter(filter);
+      moments = keyMoments(momentPlies, filter, 6, fast);
+      const slot = ctx.root.querySelector('#vw-coach-slot');
+      if (slot) slot.innerHTML = coachBar(moments, filter, learnable.length);
+      bindCoach();
+      coachState();
+      ctx.root.querySelector<HTMLButtonElement>(`[data-kmf="${filter}"]`)?.focus();
+      nowPanel(cur >= 0 ? plies[cur] : null);
+    }));
+    ctx.root.querySelector('#vw-learn')?.addEventListener('click', () => void learn());
   };
 
   const nowPanel = (p: Ply | null) => {
@@ -202,33 +222,110 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
     const r = p.row;
     const who = (p.ply % 2 === 0) === (game.color === 'white') ? 'You' : esc(game.opp);
     const num = `${Math.floor(p.ply / 2) + 1}${p.ply % 2 ? '…' : '.'}`;
-    if (!r || !p.grade) { el.innerHTML = `<p><strong>${who}: <span class="mono">${num} ${esc(p.san)}</span></strong></p>`; return; }
+    const took = p.time.secs !== null ? `took ${secsText(p.time.secs)}` : '';
+    const note = timeNote(p.time, { fast, label: r?.label ?? null, medianCritical: critMedian });
+    const noteHtml = note ? `<p class="now-time k-line-${p.time.kind}">${esc(note)}</p>` : '';
+    if (!r || !p.grade) {
+      el.innerHTML = `<p><strong>${who}: <span class="mono">${num} ${esc(p.san)}</span></strong>${took ? ` <span class="small mut">· ${took}</span>` : ''}</p>${noteHtml}`;
+      return;
+    }
     const info = GRADE_INFO[p.grade];
-    const better = BAD.has(p.grade) && r.best ? ` <span class="mut">Better was</span> <strong class="mono">${esc(r.best)}</strong>.` : '';
     const mine = r.mover === 'user';
-    el.innerHTML = `<p class="now-head">${chip(p.grade)} <strong>${who}: <span class="mono">${num} ${esc(p.san)}</span></strong> <span class="mut">${esc(info.name.toLowerCase())}.</span>${better}</p>
-      <p class="small mut">Evaluation ${evalText(p.ply % 2 === 0 ? r.cpBefore : -r.cpBefore)} → ${evalText(p.ply % 2 === 0 ? r.cpAfter : -r.cpAfter)} (White’s view)${r.clock !== null ? ` · ${esc(clockText(r.clock))} left` : ''}</p>
+    const ideas = ideaLines({ ...p, critical: p.time.kind === 'critical' }, plies[p.ply + 1], mine);
+    const better = !ideas && BAD.has(p.grade) && r.best ? ` <span class="mut">Better was</span> <strong class="mono">${esc(r.best)}</strong>.` : '';
+    const km = moments.find((k) => k.ply === p.ply);
+    el.innerHTML = `${km ? `<p class="km-why">${esc(momentLabel(km))}</p>` : ''}<p class="now-head">${chip(p.grade)} <strong>${who}: <span class="mono">${num} ${esc(p.san)}</span></strong> <span class="mut">${esc(info.name.toLowerCase())}.</span>${better}</p>
+      <p class="small mut">Evaluation ${evalText(p.ply % 2 === 0 ? r.cpBefore : -r.cpBefore)} → ${evalText(p.ply % 2 === 0 ? r.cpAfter : -r.cpAfter)} (White’s view)${took ? ` · ${took}` : ''}${r.clock !== null ? ` · ${esc(clockText(r.clock))} left` : ''}</p>
+      ${ideas}
+      ${noteHtml}
       ${r.pv.length && BAD.has(p.grade) ? `<p class="small">Engine line: <span class="mono">${esc(r.pv.slice(0, 6).join(' '))}</span></p>` : ''}
-      ${mine && BAD.has(p.grade) && r.bestFrom ? '<button type="button" id="vw-retry">Retry this move</button>' : ''}`;
+      <div class="now-acts">${mine && BAD.has(p.grade) && r.bestFrom ? '<button type="button" id="vw-retry">Retry this move</button>' : ''}${explainFor(p) ? '<button type="button" class="ghost" id="vw-explain">Explain</button>' : ''}</div>`;
     el.querySelector('#vw-retry')?.addEventListener('click', () => void retry(p));
+    el.querySelector('#vw-explain')?.addEventListener('click', () => explain(p));
   };
 
-  const retry = async (p: Ply) => {
+  /**
+   * The engine line Explain plays for a move: instead of your bad move (or at one of your key moments), the
+   * line from before it; after your opponent's bad move, your best answer.
+   */
+  const explainFor = (p: Ply) => {
+    const r = p.row;
+    if (!r || !p.grade) return null;
+    if (mineAt(p.ply)) {
+      const bad = BAD.has(p.grade);
+      if (!r.pv.length || (!bad && !moments.some((k) => k.ply === p.ply))) return null;
+      return { fen: p.before, sans: r.pv, title: bad ? `The engine’s line instead of ${p.san}` : 'What the engine would play here' };
+    }
+    const answer = plies[p.ply + 1]?.row;
+    return BAD.has(p.grade) && answer?.pv.length ? { fen: p.after, sans: answer.pv, title: `Your best answer to ${p.san}` } : null;
+  };
+
+  const explain = (p: Ply) => {
+    const x = explainFor(p);
+    const steps = x ? buildLine(x.fen, x.sans, p.ply) : [];
+    if (!x || !steps.length) return;
+    line = openLine({
+      panel: ctx.root.querySelector('#vw-now') as HTMLElement,
+      boardRow: ctx.root.querySelector('.vw-boardrow') as HTMLElement,
+      board, steps, title: x.title,
+      who: (c) => (c === myColor ? 'You' : game.opp),
+      mine: (c) => c === myColor,
+      onBack: () => void show(cur, false),
+    });
+  };
+
+  /** Free analysis from the position on the board; the eval bar follows the live engine. */
+  const analyze = () => {
+    if (line) { void show(cur, false); return; }
+    const p = cur >= 0 ? plies[cur] : null;
+    const bar = ctx.root.querySelector('#vw-bar') as HTMLElement | null;
+    const barText = ctx.root.querySelector('#vw-bar-t');
+    line = openAnalysis({
+      panel: ctx.root.querySelector('#vw-now') as HTMLElement,
+      boardRow: ctx.root.querySelector('.vw-boardrow') as HTMLElement,
+      board,
+      startFen: p ? p.after : START,
+      startLabel: p ? `${Math.floor(p.ply / 2) + 1}${p.ply % 2 ? '…' : '.'} ${p.san}` : 'the start position',
+      setEval: (white) => {
+        if (white === null) return;
+        if (bar) bar.style.height = `${winPercent(white)}%`;
+        if (barText) barText.textContent = evalText(white);
+      },
+      onBack: () => void show(cur, false),
+    });
+    ctx.root.querySelector('#vw-analyze')?.setAttribute('aria-pressed', 'true');
+  };
+
+  /** The deck's card for this move if there is one, else a one-off card for it. */
+  const cardFor = async (p: Ply, deck: readonly TrainCard[]): Promise<TrainCard> => {
     const r = p.row!;
-    const promo = /=([QRBN])/.exec(r.best ?? '')?.[1]?.toLowerCase() ?? '';
-    const state = await loadTrain(ctx.site, ctx.name, 1200);
     const id = cardId('mistake', game.id, p.ply);
-    const card: TrainCard = state.deck.find((c) => c.id === id) ?? {
+    const promo = /=([QRBN])/.exec(r.best ?? '')?.[1]?.toLowerCase() ?? '';
+    return deck.find((c) => c.id === id) ?? {
       id, kind: 'mistake', fen: p.before, orientation: game.color, solution: [`${r.bestFrom}${r.bestTo}${promo}`],
       prompt: `In the game you played ${p.san} here. Find a better move.`,
-      played: { san: p.san, refutation: [], explanation: `${r.best} was the engine’s move.`, cpBefore: r.cpBefore, cpAfter: r.cpAfter, clock: r.clock },
-      themes: [], gameUrl: game.url, srs: await newSrsCard(), createdAt: Date.now(),
+      played: { san: p.san, refutation: [], explanation: ideaText(p) ?? `${r.best} was the engine’s move.`, cpBefore: r.cpBefore, cpAfter: r.cpAfter, clock: r.clock },
+      themes: [], gameUrl: game.url, timeClass: game.timeClass, srs: await newSrsCard(), createdAt: Date.now(),
     };
+  };
+  const ideaText = (p: Ply) => {
+    const el = document.createElement('div');
+    el.innerHTML = ideaLines(p, plies[p.ply + 1], true);
+    return el.textContent?.trim() || null;
+  };
+
+  /** Play cards for these moves, then come back to the game at `returnTo`. */
+  const drill = async (ps: Ply[], returnTo: number) => {
+    const state = await loadTrain(ctx.site, ctx.name, 1200);
+    const cards = await Promise.all(ps.map((p) => cardFor(p, state.deck)));
     leaveViewer();
-    const reopen = () => void renderViewer(ctx, game, p.ply, back);
-    const done = await runCards(ctx, state, [card], reopen);
+    const reopen = () => void renderViewer(ctx, game, returnTo, back);
+    const done = await runCards(ctx, state, cards, reopen);
     if (done) reopen();
   };
+  const retry = (p: Ply) => drill([p], p.ply);
+  /** Learn from your mistakes: every key moment of yours, one after another. */
+  const learn = () => drill(learnable, cur);
 
   const go = (where: string) => {
     if (where === 'first') void show(-1, false);
@@ -238,6 +335,10 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
   };
   ctx.root.querySelectorAll<HTMLButtonElement>('[data-go]').forEach((b) => b.addEventListener('click', () => go(b.dataset.go!)));
   ctx.root.querySelectorAll<HTMLButtonElement>('.mv-b').forEach((b) => b.addEventListener('click', () => void show(Number(b.dataset.ply), false)));
+  ctx.root.querySelector('.vw-tchart')?.addEventListener('click', (e) => {
+    const rect = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
+    void show(Math.floor(((e as MouseEvent).clientX - rect.left) / rect.width * plies.length), false);
+  });
   ctx.root.querySelector('.vw-graph')?.addEventListener('click', (e) => {
     const svg = e.currentTarget as SVGSVGElement;
     const rect = svg.getBoundingClientRect();
@@ -256,6 +357,7 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
     ctx.root.querySelector('#vw-set')?.setAttribute('aria-expanded', 'true');
   }));
   ctx.root.querySelector('#vw-flip')?.addEventListener('click', () => void flip());
+  ctx.root.querySelector('#vw-analyze')?.addEventListener('click', analyze);
   const flip = async () => { await board.flip(); ctx.root.querySelector('.vw-boardrow')?.classList.toggle('flipped'); };
   ctx.root.querySelector('#vw-back')?.addEventListener('click', (e) => { e.preventDefault(); back(); });
   ctx.root.querySelector('#vw-review')?.addEventListener('click', async (e) => {
@@ -280,6 +382,7 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
 
   const onKey = (e: KeyboardEvent) => {
     if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (line?.key(e)) { e.preventDefault(); return; }
     const map: Record<string, () => void> = {
       ArrowLeft: () => go('prev'), ArrowRight: () => go('next'), Home: () => go('first'), End: () => go('last'),
       f: () => void flip(), F: () => void flip(), '?': toggleKeys,
@@ -289,25 +392,6 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
   };
   document.addEventListener('keydown', onKey);
   live = { board, off: () => document.removeEventListener('keydown', onKey) };
+  bindCoach();
   await show(cur, false);
-}
-
-function icon(kind: 'first' | 'prev' | 'next' | 'last' | 'flip'): string {
-  const d: Record<typeof kind, string> = {
-    first: 'M6 5v14M18 6l-8 6 8 6z',
-    prev: 'M16 6l-8 6 8 6z',
-    next: 'M8 6l8 6-8 6z',
-    last: 'M18 5v14M6 6l8 6-8 6z',
-    flip: 'M7 4v13M7 4L4 7M7 4l3 3M17 20V7M17 20l-3-3M17 20l3-3',
-  };
-  return `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d[kind]}"/></svg>`;
-}
-
-/** Keep the current move visible inside the move list without scrolling the page. */
-function scrollMoveIntoList(btn: Element | null): void {
-  const list = btn?.closest('.vw-moves') as HTMLElement | null;
-  if (!btn || !list) return;
-  const b = (btn as HTMLElement).getBoundingClientRect(), l = list.getBoundingClientRect();
-  if (b.top < l.top) list.scrollTop -= l.top - b.top + 8;
-  else if (b.bottom > l.bottom) list.scrollTop += b.bottom - l.bottom + 8;
 }
