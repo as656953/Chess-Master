@@ -7,9 +7,10 @@ import './review/review.css';
 import './train/feedback.css';
 import './account/account.css';
 import type { Game, Source } from './types';
-import { deepReview, history, loadGames, pickForReview, recentPlayers, rememberPlayer, forgetPlayer, LICHESS_MAX, type Loaded, type Review } from './pipeline';
+import { compareSamples, deepReview, history, loadGames, pickForReview, recentPlayers, rememberPlayer, forgetPlayer, LICHESS_MAX, type Loaded, type Review } from './pipeline';
 import { isStale, timeAgo, type PlayerEntry } from './players';
 import { renderReport, reviewProgressHtml, header, tcBar, SITE_NAME } from './report/render';
+import { compareRows, compareSection, type CompareRow } from './report/compare';
 import { ALL, gamesFor, hashTab, parseTc, resolveTc, tcOptions, viewFor, type TcChoice } from './report/timecontrol';
 import { renderTrain, ensureDeck, refreshDueBadge } from './train/view';
 import { leaveTrain } from './train/drills';
@@ -279,7 +280,7 @@ async function runReview(id: number, site: Source, name: string, games: Game[], 
     // get the Train deck ready in the background so the tab opens instantly
     const h = history(gamesFor(games, tc));
     const r = h.monthly.map((m) => m.ratings[tc]).filter(Boolean).at(-1) ?? 1200;
-    ensureDeck(site, name, review, getEngine, r).catch((e) => console.warn('Background deck build failed', e));
+    ensureDeck(site, name, review, getEngine, r, tc).catch((e) => console.warn('Background deck build failed', e));
     return false;
   } catch (e) {
     console.error('Deep review failed', e);
@@ -424,7 +425,24 @@ function show(site: Source, name: string, games: Game[]): Promise<void> | undefi
   bindJumps();
   bindShare(site, name, view.h, view.review);
   revealTc();
+  void fillCompare(id, site, name, games, v.tc);
   return pending;
+}
+
+/** "How you play by time control", read from stored reviews; kept until the games or finished reviews change. */
+let compareCache: { key: string; rows: CompareRow[] } | null = null;
+
+async function fillCompare(id: number, site: Source, name: string, games: Game[], tc: TcChoice) {
+  const done = [...(current?.reviews.values() ?? [])].filter((e) => e.review).length;
+  const key = `${site}:${name.toLowerCase()}:${games.length}:${done}`;
+  try {
+    if (compareCache?.key !== key) compareCache = { key, rows: compareRows(await compareSamples(site, name, games)) };
+  } catch (e) {
+    console.warn('Time-control comparison unavailable', e);
+    return;
+  }
+  const slot = document.getElementById('compare-slot');
+  if (id === runId && slot?.dataset.tc === tc) slot.outerHTML = compareSection(compareCache.rows, tc);
 }
 
 /** On a phone the switch scrolls sideways: keep the selected time control in view (the bar only, not the page). */

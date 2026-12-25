@@ -3,6 +3,8 @@ import type { Game, Source } from './types';
 import { fetchChesscom, monthOf } from './ingest/chesscom';
 import { fetchLichess } from './ingest/lichess';
 import { buildHistory, type History } from './stats/history';
+import { ALL, gamesFor, tcOptions } from './report/timecontrol';
+import { MIN_COMPARE_GAMES, type TcSample } from './report/compare';
 import { reviewGame, type GameReview } from './engine/review';
 import { buildPatterns, type Patterns } from './engine/patterns';
 import { verifyMoments, type VerifiedMoment } from './engine/verify';
@@ -294,6 +296,19 @@ export async function deepReview(
   await setItem(rkey, review);
   void persistStorage();
   return review;
+}
+
+/**
+ * Each time control's stored reviews, for "How you play by time control". Reads storage only: a time control
+ * counts what has been reviewed so far, and the table fills in as the player opens more of them.
+ */
+export async function compareSamples(site: Source, name: string, games: readonly Game[]): Promise<TcSample[]> {
+  const tcs = tcOptions(games).filter((o) => o.tc !== ALL && o.games >= MIN_COMPARE_GAMES).map((o) => o.tc);
+  return Promise.all(tcs.map(async (tc) => ({
+    timeClass: tc,
+    reviews: [...(await storedReviews(site, name, pickForReview(games, tc))).values()],
+    h: buildHistory(gamesFor(games, tc)),
+  })));
 }
 
 export { monthOf };

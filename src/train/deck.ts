@@ -15,7 +15,7 @@ export async function buildMistakeDeck(
   cands: readonly SlimCandidate[],
   existing: readonly TrainCard[],
   an: Analyzer,
-  opts: { onProgress?: (done: number, total: number) => void; isCancelled?: () => boolean } = {},
+  opts: { onProgress?: (done: number, total: number) => void; isCancelled?: () => boolean; timeClass?: string } = {},
 ): Promise<TrainCard[]> {
   const have = new Map(existing.map((c) => [c.id, c]));
   const todo = cands.filter((c) => !have.has(cardId(c.punish ? 'punish' : 'mistake', c.game.id, c.move.ply)));
@@ -50,6 +50,7 @@ export async function buildMistakeDeck(
       },
       themes,
       gameUrl: v.game.url,
+      ...(opts.timeClass ? { timeClass: opts.timeClass } : {}),
       srs: await newSrsCard(),
       createdAt: Date.now(),
     });

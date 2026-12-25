@@ -43,6 +43,7 @@ export function renderReport(ctx: Ctx): string {
     ctx.review ? moments(ctx) : '',
     ctx.review ? thinkSection(ctx.review.think) : '',
     ctx.review ? leaks(ctx.review) : '',
+    `<div id="compare-slot" data-tc="${esc(ctx.tc ?? '')}"></div>`,
     figures(ctx),
     openings(ctx.h),
     plan(habits),
