@@ -7,11 +7,11 @@ import './review/review.css';
 import './train/feedback.css';
 import './account/account.css';
 import type { Game, Source } from './types';
-import { compareSamples, deepReview, history, loadGames, pickForReview, recentPlayers, rememberPlayer, forgetPlayer, LICHESS_MAX, type Loaded, type Review } from './pipeline';
+import { deepReview, history, loadGames, pickForReview, recentPlayers, rememberPlayer, forgetPlayer, LICHESS_MAX, type Loaded, type Review } from './pipeline';
 import { isStale, timeAgo, type PlayerEntry } from './players';
-import { renderReport, reviewProgressHtml, header, tcBar, SITE_NAME } from './report/render';
-import { compareRows, compareSection, type CompareRow } from './report/compare';
-import { ALL, gamesFor, hashTab, parseTc, resolveTc, tcOptions, viewFor, type TcChoice } from './report/timecontrol';
+import { renderReport, reviewProgressHtml, header, SITE_NAME } from './report/render';
+import { fillCompare, revealTc, tcView, type ReviewEntry } from './report/tc-view';
+import { gamesFor, hashTab, viewFor } from './report/timecontrol';
 import { renderTrain, ensureDeck, refreshDueBadge } from './train/view';
 import { leaveTrain } from './train/drills';
 import { leaveViewer, renderViewer } from './review/viewer';
@@ -35,8 +35,6 @@ import { pickHabits, headline } from './report/habits';
 const app = document.getElementById('app') as HTMLElement;
 let engine: UciEngine | null = null;
 let runId = 0;
-/** A deep review of one time control, and how many games the player had when it was made (to spot new ones). */
-interface ReviewEntry { review: Review | null; games: number }
 /** the player whose report is on screen, for tab switches; reviews by time control */
 let current: { site: Source; name: string; games: Game[]; reviews: Map<string, ReviewEntry> } | null = null;
 /** the time control whose review the screen is showing (null on Games and on "All") */
@@ -335,21 +333,6 @@ function toast(msg: string) {
 /** Which Games view is on screen ('list' or a game id), so a background re-render can leave it alone. */
 let gamesShown = '';
 
-/** The active time control for Report or Train: the address, else the player's saved choice, else the most played. */
-function tcView(site: Source, name: string, games: Game[], tab: 'report' | 'train') {
-  const all = history(games);
-  const options = tcOptions(games);
-  const fromUrl = parseTc(location.hash);
-  let tc: TcChoice = resolveTc(fromUrl, readTc(site, name), options, all.mainTimeClass);
-  if (fromUrl === tc) saveTc(site, name, tc);
-  // Train drills come from one time control's review; "All" there means the main one
-  if (tab === 'train' && tc === ALL) tc = all.mainTimeClass;
-  const reviewTc = tc === ALL ? null : tc;
-  const h = tc === ALL ? all : history(gamesFor(games, tc));
-  const entry = reviewTc ? current?.reviews.get(reviewTc) : undefined;
-  return { all, options, tc, reviewTc, h, entry, mainTc: all.mainTimeClass, bar: tcBar(options, tc, tab) };
-}
-
 /** Draw the current tab. Returns the deep review it started (or is waiting on), so a load can wait for it. */
 function show(site: Source, name: string, games: Game[]): Promise<void> | undefined {
   const onTrain = hashTab(location.hash) === '#train' || location.hash.startsWith('#train/');
@@ -386,7 +369,7 @@ function show(site: Source, name: string, games: Game[]): Promise<void> | undefi
     else void renderGames(gctx);
     return pending;
   }
-  const v = tcView(site, name, games, onTrain ? 'train' : 'report');
+  const v = tcView(site, name, games, onTrain ? 'train' : 'report', current.reviews);
   shownTc = v.reviewTc;
   wantedTc = v.reviewTc;
   const pending = v.reviewTc && v.entry?.games !== games.length ? ensureReview(id, site, name, games, v.reviewTc, v.mainTc) : undefined;
@@ -425,42 +408,8 @@ function show(site: Source, name: string, games: Game[]): Promise<void> | undefi
   bindJumps();
   bindShare(site, name, view.h, view.review);
   revealTc();
-  void fillCompare(id, site, name, games, v.tc);
+  void fillCompare(() => id === runId, site, name, games, v.tc, current.reviews);
   return pending;
-}
-
-/** "How you play by time control", read from stored reviews; kept until the games or finished reviews change. */
-let compareCache: { key: string; rows: CompareRow[] } | null = null;
-
-async function fillCompare(id: number, site: Source, name: string, games: Game[], tc: TcChoice) {
-  const done = [...(current?.reviews.values() ?? [])].filter((e) => e.review).length;
-  const key = `${site}:${name.toLowerCase()}:${games.length}:${done}`;
-  try {
-    if (compareCache?.key !== key) compareCache = { key, rows: compareRows(await compareSamples(site, name, games)) };
-  } catch (e) {
-    console.warn('Time-control comparison unavailable', e);
-    return;
-  }
-  const slot = document.getElementById('compare-slot');
-  if (id === runId && slot?.dataset.tc === tc) slot.outerHTML = compareSection(compareCache.rows, tc);
-}
-
-/** On a phone the switch scrolls sideways: keep the selected time control in view (the bar only, not the page). */
-function revealTc() {
-  const seg = document.querySelector<HTMLElement>('.tc-seg[aria-current="true"]');
-  const bar = seg?.parentElement;
-  if (!seg || !bar || bar.scrollWidth <= bar.clientWidth) return;
-  const s = seg.getBoundingClientRect(), b = bar.getBoundingClientRect();
-  bar.scrollLeft += s.left - b.left - (b.width - s.width) / 2;
-}
-
-/** The time control last chosen for this player, kept in this browser. */
-function readTc(site: Source, name: string): TcChoice | null {
-  try { return localStorage.getItem(`cc:tc:${site}:${name.toLowerCase()}`); } catch { return null; }
-}
-
-function saveTc(site: Source, name: string, tc: TcChoice) {
-  try { localStorage.setItem(`cc:tc:${site}:${name.toLowerCase()}`, tc); } catch { /* private mode: not remembered */ }
 }
 
 /** The report's Share button: a card image in the report's look, plus a link that opens this report. */
