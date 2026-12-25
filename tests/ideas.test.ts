@@ -29,9 +29,9 @@ describe('bestIdea: the idea behind the engine’s move, from board facts only',
   });
 
   it('quiet moves: castling, developing, a passed pawn, and the plain fallback', () => {
-    expect(bestIdea('r3k2r/pppq1ppp/2npbn2/4p3/2B1P3/2NP1N2/PPP2PPP/R1BQK2R w KQkq - 0 1', ['O-O'], { ply: 12 })).toBe('O-O gets your king to safety.');
-    expect(bestIdea('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1', ['Nc6'], { ply: 1 })).toBe('Nc6 develops your knight.');
-    expect(bestIdea('8/8/4P3/8/8/k7/8/K7 w - - 0 1', ['e7'], { ply: 80 })).toBe('e7 pushes your passed pawn.');
+    expect(bestIdea('r3k2r/pppq1ppp/2npbn2/4p3/2B1P3/2NP1N2/PPP2PPP/R1BQK2R w KQkq - 0 1', ['O-O'], { ply: 12 })).toBe('O-O gets the king to safety.');
+    expect(bestIdea('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1', ['Nc6'], { ply: 1 })).toBe('Nc6 develops the knight.');
+    expect(bestIdea('8/8/4P3/8/8/k7/8/K7 w - - 0 1', ['e7'], { ply: 80 })).toBe('e7 pushes the passed pawn.');
     expect(bestIdea('k7/8/8/8/8/8/P7/K7 w - - 0 1', ['Kb1'], { ply: 80, cpLoss: 140 })).toBe('The engine prefers Kb1 here, by about 1.4 pawns.');
     expect(bestIdea('k7/8/8/8/8/8/P7/K7 w - - 0 1', ['Kb1'], { ply: 80 })).toBe('Kb1 was the engine’s choice.');
     expect(bestIdea('k7/8/8/8/8/8/P7/K7 w - - 0 1', ['Kb1'], { ply: 80, concreteOnly: true })).toBeNull();

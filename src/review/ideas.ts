@@ -160,7 +160,7 @@ function winningCaptures(board: Chess, me: C): { piece: PieceSymbol; square: Squ
     .map((m) => ({ piece: m.captured as PieceSymbol, square: m.to as Square }));
 }
 
-/** Careful words for quiet moves: castling, developing a minor piece, pushing a passed pawn. */
+/** Careful words for quiet moves (either side's, so no "your"): castling, developing, a passed pawn. */
 function quietIdea(fen: string, san: string, ply: number): string | null {
   const board = new Chess(fen);
   let m;
@@ -169,10 +169,10 @@ function quietIdea(fen: string, san: string, ply: number): string | null {
   } catch {
     return null;
   }
-  if (m.flags.includes('k') || m.flags.includes('q')) return 'gets your king to safety';
+  if (m.flags.includes('k') || m.flags.includes('q')) return 'gets the king to safety';
   const home = m.color === 'w' ? '1' : '8';
-  if (ply < OPENING_PLIES && (m.piece === 'n' || m.piece === 'b') && m.from[1] === home) return `develops your ${NAME[m.piece]}`;
-  if (m.piece === 'p' && !m.captured && isPassed(board, m.to as Square, m.color)) return 'pushes your passed pawn';
+  if (ply < OPENING_PLIES && (m.piece === 'n' || m.piece === 'b') && m.from[1] === home) return `develops the ${NAME[m.piece]}`;
+  if (m.piece === 'p' && !m.captured && isPassed(board, m.to as Square, m.color)) return 'pushes the passed pawn';
   return null;
 }
 

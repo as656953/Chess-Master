@@ -114,6 +114,21 @@ test('viewer coach: review a game, step through its key moments, read the idea',
     if (!ideas && await next.isEnabled()) await next.click();
   }
   expect(ideas).toBeGreaterThan(0);
+  // Explain plays the engine line on the board, marked as a variation; Esc goes back to the game
+  await page.locator('[data-km="prev"]').click().catch(() => {});
+  await page.locator('[data-km="next"]').click().catch(() => {});
+  const explain = page.locator('#vw-explain');
+  await expect(explain).toBeVisible();
+  await explain.click();
+  await expect(page.locator('.vw-badge')).toHaveText('Variation');
+  await expect(page.locator('.ln-mv.on')).toHaveAttribute('data-step', '0');
+  if (await page.locator('.ln-mv').count() > 1) {
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('.ln-mv.on')).toHaveAttribute('data-step', '1');
+  }
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.vw-badge')).toHaveCount(0);
+  await expect(page.locator('#vw-now .now-head')).toBeVisible();
   // the choice is remembered for the next game
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('cc:board') ?? '{}').moments)).toBe('both');
 });

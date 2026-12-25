@@ -5,13 +5,13 @@
 import { Chess } from 'chess.js';
 import type { Game } from '../types';
 import type { MoveRow } from '../engine/review';
-import { classifyMoves, gradeCounts, GRADE_INFO, type MoveGrade } from '../engine/classify';
+import { classifyMoves, GRADE_INFO } from '../engine/classify';
 import type { Book } from '../openings/tree';
 import { bookDepth, loadBook } from '../openings/book';
 import { fastFor } from '../stats/think';
 import { forcedPlies, medianCritical, plyTimes, secsText, timeNote } from './times';
 import { CHART_W, chip, moveList, timesChart, type ListPly } from './movelist';
-import { gameAccuracy, whiteEvals, winPercent } from '../engine/accuracy';
+import { whiteEvals, winPercent } from '../engine/accuracy';
 import { storedReview, reviewOneGame } from '../pipeline';
 import { createBoard, type PlayBoard } from '../train/board';
 import { claimView, alive, runCards } from '../train/drills';
@@ -23,8 +23,11 @@ import { clockText, esc, int, pawns } from '../report/format';
 import { settingsPanel, bindSettings, boardPrefs, setMomentFilter, GEAR_ICON } from './settings';
 import { BAD, coachBar, ideaLines } from './coach-panel';
 import { keyMoments, momentLabel, type KeyMoment, type MomentPly } from './moments';
+import { buildLine } from './line';
+import { openLine, type LineView } from './line-view';
 import { play, cueFor } from '../train/sound';
 import { gameHref } from './route';
+import { graphSvg, icon, scrollMoveIntoList, summary } from './viewer-parts';
 
 interface Ply extends ListPly {
   flags: string;
@@ -67,39 +70,6 @@ function readPlies(game: Game, moves: readonly MoveRow[] | null, book: Book): Pl
 }
 
 const evalText = (cp: number) => (Math.abs(cp) >= 9000 ? `${cp > 0 ? '' : '−'}M${10000 - Math.abs(cp)}` : pawns(cp));
-
-/** Eval graph: White's win% over the game, mistakes dotted, click to jump. */
-function graphSvg(wp: number[], plies: Ply[]): string {
-  const W = 600, H = 96, n = Math.max(1, wp.length - 1);
-  const x = (i: number) => (i / n) * W;
-  const y = (p: number) => H - (p / 100) * H;
-  const line = wp.map((p, i) => `${x(i).toFixed(1)},${y(p).toFixed(1)}`).join(' ');
-  const dots = plies.filter((p) => p.grade && (p.grade === 'mistake' || p.grade === 'blunder' || p.grade === 'miss'))
-    .map((p) => `<circle cx="${x(p.ply + 1).toFixed(1)}" cy="${y(wp[p.ply + 1]).toFixed(1)}" r="4" class="${GRADE_INFO[p.grade!].cls}"/>`).join('');
-  return `<svg class="vw-graph" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Evaluation over the game; click to jump to a move">
-    <rect width="${W}" height="${H}" class="g-bg"/>
-    <polygon points="0,${H} ${line} ${W},${H}" class="g-white"/>
-    <line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" class="g-mid"/>
-    ${dots}<line id="vw-cursor" x1="0" x2="0" y1="0" y2="${H}" class="g-cursor"/>
-  </svg>`;
-}
-
-function summary(game: Game, plies: Ply[], name: string): string {
-  const rows = plies.map((p) => p.row).filter((r): r is MoveRow => !!r);
-  if (rows.length !== plies.length || !plies.length) return '';
-  const acc = gameAccuracy(rows);
-  const mine = game.color === 'white' ? acc.white : acc.black;
-  const theirs = game.color === 'white' ? acc.black : acc.white;
-  const counts = gradeCounts(rows, plies.map((p) => p.grade!));
-  const order: MoveGrade[] = ['great', 'best', 'excellent', 'good', 'inaccuracy', 'mistake', 'miss', 'blunder'];
-  return `<div class="vw-acc">
-    <div class="acc-pair"><div><span class="acc-v">${mine === null ? '–' : mine.toFixed(1)}</span><span class="small mut">${esc(name)}</span></div>
-      <div><span class="acc-v them">${theirs === null ? '–' : theirs.toFixed(1)}</span><span class="small mut">${esc(game.opp)}</span></div></div>
-    <p class="small mut acc-note">Accuracy, the Lichess way: how much of your winning chances each move kept.</p>
-    <table class="grades"><tbody>${order.filter((g) => counts.user[g] || counts.opp[g]).map((g) =>
-      `<tr><td class="num">${counts.user[g]}</td><td>${chip(g, true)} ${esc(GRADE_INFO[g].name)}</td><td class="num">${counts.opp[g]}</td></tr>`).join('')}</tbody></table>
-  </div>`;
-}
 
 const SHORTCUTS = '<dl class="keys-list"><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Previous / next move</dd><dt><kbd>Home</kbd> <kbd>End</kbd></dt><dd>Start / end of the game</dd><dt><kbd>F</kbd></dt><dd>Flip the board</dd><dt><kbd>?</kbd></dt><dd>Show these keys</dd></dl>';
 
@@ -166,7 +136,13 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
   board.disable();
   let cur = Math.min(plies.length - 1, Math.max(-1, startPly ?? -1));
 
+  let line: LineView | null = null;
+  const myColor = game.color === 'white' ? 'w' : 'b';
+
   const show = async (i: number, animate: boolean) => {
+    // any move through the game closes an open engine line
+    line?.close();
+    line = null;
     const prev = cur;
     cur = Math.max(-1, Math.min(plies.length - 1, i));
     const p = cur >= 0 ? plies[cur] : null;
@@ -259,8 +235,39 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
       ${ideas}
       ${noteHtml}
       ${r.pv.length && BAD.has(p.grade) ? `<p class="small">Engine line: <span class="mono">${esc(r.pv.slice(0, 6).join(' '))}</span></p>` : ''}
-      ${mine && BAD.has(p.grade) && r.bestFrom ? '<button type="button" id="vw-retry">Retry this move</button>' : ''}`;
+      <div class="now-acts">${mine && BAD.has(p.grade) && r.bestFrom ? '<button type="button" id="vw-retry">Retry this move</button>' : ''}${explainFor(p) ? '<button type="button" class="ghost" id="vw-explain">Explain</button>' : ''}</div>`;
     el.querySelector('#vw-retry')?.addEventListener('click', () => void retry(p));
+    el.querySelector('#vw-explain')?.addEventListener('click', () => explain(p));
+  };
+
+  /**
+   * The engine line Explain plays for a move: instead of your bad move (or at one of your key moments), the
+   * line from before it; after your opponent's bad move, your best answer.
+   */
+  const explainFor = (p: Ply) => {
+    const r = p.row;
+    if (!r || !p.grade) return null;
+    if (mineAt(p.ply)) {
+      const bad = BAD.has(p.grade);
+      if (!r.pv.length || (!bad && !moments.some((k) => k.ply === p.ply))) return null;
+      return { fen: p.before, sans: r.pv, title: bad ? `The engine’s line instead of ${p.san}` : 'What the engine would play here' };
+    }
+    const answer = plies[p.ply + 1]?.row;
+    return BAD.has(p.grade) && answer?.pv.length ? { fen: p.after, sans: answer.pv, title: `Your best answer to ${p.san}` } : null;
+  };
+
+  const explain = (p: Ply) => {
+    const x = explainFor(p);
+    const steps = x ? buildLine(x.fen, x.sans, p.ply) : [];
+    if (!x || !steps.length) return;
+    line = openLine({
+      panel: ctx.root.querySelector('#vw-now') as HTMLElement,
+      boardRow: ctx.root.querySelector('.vw-boardrow') as HTMLElement,
+      board, steps, title: x.title,
+      who: (c) => (c === myColor ? 'You' : game.opp),
+      mine: (c) => c === myColor,
+      onBack: () => void show(cur, false),
+    });
   };
 
   /** The deck's card for this move if there is one, else a one-off card for it. */
@@ -348,6 +355,7 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
 
   const onKey = (e: KeyboardEvent) => {
     if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (line?.key(e)) { e.preventDefault(); return; }
     const map: Record<string, () => void> = {
       ArrowLeft: () => go('prev'), ArrowRight: () => go('next'), Home: () => go('first'), End: () => go('last'),
       f: () => void flip(), F: () => void flip(), '?': toggleKeys,
@@ -359,24 +367,4 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
   live = { board, off: () => document.removeEventListener('keydown', onKey) };
   bindCoach();
   await show(cur, false);
-}
-
-function icon(kind: 'first' | 'prev' | 'next' | 'last' | 'flip'): string {
-  const d: Record<typeof kind, string> = {
-    first: 'M6 5v14M18 6l-8 6 8 6z',
-    prev: 'M16 6l-8 6 8 6z',
-    next: 'M8 6l8 6-8 6z',
-    last: 'M18 5v14M6 6l8 6-8 6z',
-    flip: 'M7 4v13M7 4L4 7M7 4l3 3M17 20V7M17 20l-3-3M17 20l3-3',
-  };
-  return `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d[kind]}"/></svg>`;
-}
-
-/** Keep the current move visible inside the move list without scrolling the page. */
-function scrollMoveIntoList(btn: Element | null): void {
-  const list = btn?.closest('.vw-moves') as HTMLElement | null;
-  if (!btn || !list) return;
-  const b = (btn as HTMLElement).getBoundingClientRect(), l = list.getBoundingClientRect();
-  if (b.top < l.top) list.scrollTop -= l.top - b.top + 8;
-  else if (b.bottom > l.bottom) list.scrollTop += b.bottom - l.bottom + 8;
 }
