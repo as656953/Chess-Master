@@ -38,6 +38,36 @@ test('first visit: username → report → Train → a puzzle on the board', asy
   await expect(page.locator('#status')).toContainText(/Your move/, { timeout: 15_000 });
 });
 
+test('time controls: switch between them, daily hides clock coaching, the choice is remembered', async ({ page }) => {
+  // the same six games, two of them turned into a rapid and a daily game
+  const mixed = GAMES.trim().split('\n').map((l, i) =>
+    i === 0 ? l.replaceAll('"blitz"', '"rapid"') : i === 1 ? l.replaceAll('"blitz"', '"correspondence"') : l).join('\n');
+  await page.route('https://lichess.org/api/games/user/**', (r) =>
+    r.fulfill({ status: 200, contentType: 'application/x-ndjson', body: mixed }));
+  await openPlayer(page);
+  const bar = page.locator('.tc-bar');
+  await expect(bar.locator('.tc-seg')).toHaveText([/Blitz\s*4/, /Rapid\s*1/, /Daily\s*1/, /All\s*6/]);
+  await expect(bar.locator('[aria-current="true"]')).toHaveText(/Blitz/);
+
+  await bar.getByText('Rapid').click();
+  await expect(page).toHaveURL(/#report\?tc=rapid$/);
+  await expect(bar.locator('[aria-current="true"]')).toHaveText(/Rapid/);
+  await expect(page.locator('.who')).toContainText('6 games'); // the header still counts every game
+
+  await bar.getByText('Daily').click();
+  await expect(page.locator('.poster h1')).toBeVisible();
+  await expect(page.locator('#think')).toHaveCount(0);
+  await expect(page.locator('.clock')).toHaveCount(0);
+
+  await bar.getByText('All').click();
+  await expect(page.locator('#review-slot')).toContainText('every game together');
+
+  // remembered: the plain Report tab comes back to All
+  await page.locator('a.tab[href="#games"]').click();
+  await page.locator('a.tab[href="#report"]').click();
+  await expect(page.locator('.tc-bar [aria-current="true"]')).toHaveText(/All/);
+});
+
 test('games tab: open a game and step through it with the keyboard', async ({ page }) => {
   await openPlayer(page);
   await page.locator('a.tab[href="#games"]').click();

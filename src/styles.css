@@ -163,6 +163,15 @@ td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tab:hover { background: var(--panel-2); }
 .tab[aria-current="page"] { background: var(--acc); color: var(--on-acc); }
 
+/* ---------- time-control switch (a second level under the tabs: quieter than them, no green) ---------- */
+.tc-band { padding-block: 10px; border-bottom: 1px solid var(--line); }
+.tc-bar { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.tc-seg { flex-shrink: 0; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 1px solid transparent; border-radius: 8px; color: var(--mut); text-decoration: none; font-weight: 700; white-space: nowrap; cursor: pointer; transition: background 150ms ease, color 150ms ease, border-color 150ms ease; }
+.tc-seg:hover { background: var(--panel-2); color: var(--ink); }
+.tc-seg[aria-current="true"], .tc-seg[aria-current="true"]:visited { background: var(--panel-2); border-color: var(--line); color: var(--ink); }
+.tc-seg:visited { color: var(--mut); }
+.tc-n { font-family: var(--f-mono); font-variant-numeric: tabular-nums; font-weight: 500; font-size: 13px; color: var(--dim); }
+
 /* ---------- train home ---------- */
 .train-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; flex-wrap: wrap; margin-bottom: 18px; }
 .streak { display: grid; justify-items: center; background: var(--panel); border-radius: 10px; padding: 12px 20px; min-width: 120px; }
@@ -285,6 +294,8 @@ a:visited { color: #d7d8bd; }
 .tab[aria-current="page"]:visited { color: var(--on-acc); }
 .lesson-grid .row { margin-top: 18px; }
 @media (max-width: 860px) { .train-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; } }
+/* phones: the streak and goal cards go under the heading instead of crushing it into a narrow column */
+@media (max-width: 560px) { .train-head { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---------- v0.3: coach, chess.com-like surfaces ---------- */
 .tab, .tab:hover { box-shadow: none; }

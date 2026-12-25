@@ -13,6 +13,7 @@ import { boardHtml } from './board';
 import { explainMoment } from './explain';
 import { esc, int, monthYear, pawns, clockText } from './format';
 import { thinkSection } from './think';
+import { ALL, tcHref, tcLabel, type TcChoice, type TcOption } from './timecontrol';
 
 export const SITE_NAME: Record<Source, string> = { chesscom: 'chess.com', lichess: 'Lichess' };
 
@@ -21,6 +22,11 @@ interface Ctx {
   name: string;
   h: History;
   review: Review | null;
+  /** every game (the header counts the whole history; h may be one time control) */
+  hAll?: History;
+  /** the time-control switch under the header ('' with a single time control) */
+  tcBar?: string;
+  tc?: TcChoice;
 }
 
 const bar = (label: string, value: number, max: number, text: string, cls = '') =>
@@ -29,9 +35,10 @@ const bar = (label: string, value: number, max: number, text: string, cls = '') 
 export function renderReport(ctx: Ctx): string {
   const habits = pickHabits(ctx.h, ctx.review?.patterns ?? null, 3, ctx.review?.think ?? null);
   return [
-    header(ctx, 'report'),
+    header({ ...ctx, h: ctx.hAll ?? ctx.h }, 'report'),
+    ctx.tcBar ?? '',
     poster(ctx.h, habits, !!ctx.review),
-    `<section class="band" id="review-slot">${ctx.review ? '' : reviewPlaceholder(habits[0] ? habitActions(habits[0])[0] : undefined)}</section>`,
+    `<section class="band" id="review-slot">${ctx.review ? '' : ctx.tc === ALL ? allNote() : reviewPlaceholder(habits[0] ? habitActions(habits[0])[0] : undefined)}</section>`,
     fixQueue(ctx.h, habits, ctx.review),
     ctx.review ? moments(ctx) : '',
     ctx.review ? thinkSection(ctx.review.think) : '',
@@ -44,6 +51,23 @@ export function renderReport(ctx: Ctx): string {
 }
 
 export type Tab = 'report' | 'train' | 'games';
+
+/**
+ * One segment per time control the player has, with game counts. Links, so the choice is in the address
+ * (#report?tc=rapid) and Back works. Empty when there is only one time control.
+ */
+export function tcBar(options: readonly TcOption[], tc: TcChoice, tab: 'report' | 'train'): string {
+  if (options.length < 2) return '';
+  const opts = tab === 'train' ? options.filter((o) => o.tc !== ALL) : options;
+  return `<nav class="band tc-band" aria-label="Time control"><div class="wrap tc-bar">
+    ${opts.map((o) => `<a class="tc-seg" href="${esc(tcHref(tab, o.tc))}"${o.tc === tc ? ' aria-current="true"' : ''}>${esc(tcLabel(o.tc))} <span class="tc-n">${int(o.games)}</span></a>`).join('')}
+  </div></nav>`;
+}
+
+/** "All" mixes clocks, so it has the history summary only; the engine review belongs to one time control. */
+function allNote(): string {
+  return `<div class="wrap"><p class="mut">This is every game together. Stockfish reviews one time control at a time, since you think differently at different speeds: pick one above for your mistakes, Clock Sense and drills.</p></div>`;
+}
 
 export function header({ site, name, h }: Pick<Ctx, 'site' | 'name' | 'h'>, tab: Tab): string {
   const t = (id: Tab, label: string) => `<a href="#${id}" class="tab" ${tab === id ? 'aria-current="page"' : ''}>${label}</a>`;

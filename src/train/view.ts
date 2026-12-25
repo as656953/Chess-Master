@@ -24,6 +24,7 @@ import { pickPauseSession, scorePause } from './pause';
 import { coachNoticed } from './coach';
 import { runPause } from './pause-view';
 import { fastFor } from '../stats/think';
+import { isClockTimed } from '../report/timecontrol';
 
 export { THEME_LABEL };
 
@@ -440,7 +441,9 @@ function pauseBlock(ctx: TrainCtx, state: TrainState): string {
       <p>Positions from your own games. Some needed a real think, some were routine. Nobody tells you which: play the routine ones fast and find the move that holds in the critical ones, against the clock you had.</p>
       ${last ? `<p class="small mut">Last score ${last.pct}% · best ${best}% · ${state.pause.scores.length} session${state.pause.scores.length === 1 ? '' : 's'}</p>` : ''}
     </div>
-    <div class="row">${pool.length >= 4
+    <div class="row">${!isClockTimed(ctx.h.mainTimeClass)
+      ? '<button type="button" disabled>Not for daily games</button><span class="small mut">Their clocks count days between moves, not thinking. Pick a timed control above.</span>'
+      : pool.length >= 4
       ? `<button type="button" id="start-pause">Play ${Math.min(PAUSE_PER_SESSION, pool.length)} positions</button>`
       : `<button type="button" disabled>${ctx.review ? 'Not enough timed games' : 'Ready after the deep review'}</button>`}</div>
   </article>`;

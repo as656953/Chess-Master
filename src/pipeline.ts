@@ -49,8 +49,8 @@ export interface Review {
   candidates: SlimCandidate[];
   /** won-but-not-won positions to replay */
   conversions: ConversionStart[];
-  /** Clock Sense: thinking time against how much each move mattered */
-  think: ThinkProfile;
+  /** Clock Sense: thinking time against how much each move mattered (always stored; left out for daily views) */
+  think?: ThinkProfile;
   /** positions for the "Pause or play?" drill */
   pause: PausePosition[];
 }
@@ -155,11 +155,17 @@ export function history(games: readonly Game[]): History {
   return buildHistory(games);
 }
 
-/** The most recent games of the main time class that are long enough to say something. */
-export function pickForReview(games: readonly Game[], h: History, n = currentLimits().reviewGames): Game[] {
+/** The most recent games of one time class that are long enough to say something. */
+export function pickForReview(games: readonly Game[], timeClass: string, n = currentLimits().reviewGames): Game[] {
   return games
-    .filter((g) => g.timeClass === h.mainTimeClass && g.pgn && g.plies >= MIN_PLIES)
+    .filter((g) => g.timeClass === timeClass && g.pgn && g.plies >= MIN_PLIES)
     .slice(-n);
+}
+
+/** Which time control a deep review is for; `main` lets it reuse the review saved before reviews were split. */
+export interface ReviewScope {
+  timeClass: string;
+  main: boolean;
 }
 
 export interface ReviewProgress {
@@ -242,12 +248,19 @@ export async function reviewOneGame(
 
 export async function deepReview(
   site: Source, name: string, games: readonly Game[], engine: Analyzer,
-  onProgress: (p: ReviewProgress) => void, isCancelled: () => boolean,
+  onProgress: (p: ReviewProgress) => void, isCancelled: () => boolean, scope: ReviewScope,
 ): Promise<Review | null> {
   const ids = games.map((g) => g.id);
-  const rkey = `${key(site, name)}:review`;
+  const rkey = `${key(site, name)}:review:${scope.timeClass}`;
+  const usable = (r: Review | undefined | null): r is Review =>
+    !!r && r.ids.join() === ids.join() && !!r.candidates && !!r.conversions && !!r.think && !!r.pause;
   const cached = await getItem<Review>(rkey);
-  if (cached && cached.ids.join() === ids.join() && cached.candidates && cached.conversions && cached.think && cached.pause) return cached;
+  if (usable(cached)) return cached;
+  // reviews were one per player before they were split by time control: that one was the main time control's
+  if (scope.main) {
+    const legacy = await getItem<Review>(`${key(site, name)}:review`);
+    if (usable(legacy)) { await setItem(rkey, legacy); return legacy; }
+  }
 
   // only games without a stored review go to the engine
   const reviews = await reviewWithCache(games, (g) => reviewGame(g, engine, { depth: currentLimits().reviewDepth }), moveCache(site, name), {
@@ -272,7 +285,7 @@ export async function deepReview(
     move: c.move,
     punish: c.punish,
   }));
-  const fast = fastFor(games[0]?.timeClass ?? 'blitz');
+  const fast = fastFor(scope.timeClass);
   const think = thinkProfile(reviews.map((r) => ({ id: r.game.id, url: r.game.url, moves: thinkMoves(r.moves) })), fast);
   const review: Review = {
     ids, patterns, moments: moments.map(slimMoment), candidates, conversions: conversionStarts(reviews), think,

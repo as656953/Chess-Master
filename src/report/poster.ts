@@ -38,9 +38,10 @@ function scorePanel(h: History): string {
   const main = h.byTimeClass[h.mainTimeClass];
   if (!main) return '';
   return `<div class="score-panel"><span class="score-big">${pct(main.score)}</span>
-    <span class="small mut">${esc(h.mainTimeClass)} score over ${int(main.n)} games · ${int(main.W)} wins, ${int(main.D)} draws, ${int(main.L)} losses</span></div>`;
+    <span class="small mut">${esc(h.mainTimeClass)} score over ${games(main.n)} · ${int(main.W)} wins, ${int(main.D)} draws, ${int(main.L)} losses</span></div>`;
 }
 
+const games = (n: number) => `${int(n)} ${n === 1 ? 'game' : 'games'}`;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** The proof under the headline: the panic line when the clock leads, else the top habit's first sentence. */
@@ -51,7 +52,7 @@ function proof(h: History, top: Habit | undefined): string {
     return `In ${esc(h.mainTimeClass)} you score <b>${pct(tt.scoreWhenLow)}</b> once your clock drops under 10 seconds, against <b>${pct(tt.scoreWhenNot)}</b> when it doesn’t. That happens in <b>${pct(tt.share * 100)} of your games</b>${timeouts ? `, and ${int(timeouts)} of your losses were on time` : ''}.`;
   }
   if (top) return esc(firstSentence(top.body));
-  return `Your games in numbers, from ${int(h.total)} games.`;
+  return `Your games in numbers, from ${games(h.total)}.`;
 }
 
 export function firstSentence(s: string): string {
@@ -73,7 +74,7 @@ export function poster(h: History, habits: readonly Habit[], reviewed: boolean):
   const tt = h.timeTrouble[h.mainTimeClass];
   const evidence = tt && tt.hitUnder10s >= 10
     ? `From all ${int(tt.games)} ${esc(h.mainTimeClass)} games, using the clock time recorded on every move.`
-    : `From ${int(h.total)} games.`;
+    : `From ${games(h.total)}.`;
   return `<section class="band poster-band" id="summary"><div class="wrap poster">
     <div class="poster-verdict">
       <h1>${esc(headline(habits))}</h1>
