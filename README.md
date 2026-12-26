@@ -40,6 +40,12 @@ up after the report loads (chess.com profiles one at a time, `status: "closed:fa
 in batches of 300, `tosViolation: true`) and cached in IndexedDB (`fp:<site>:<opp>`; flags kept, clear answers re-asked after 30
 days). Flagged games get a tag and a filter in Games, and a note under "Your record" can leave them out of the history numbers.
 
+**Landing and example report** (`src/landing.ts`, `src/demo/`, `src/tour/`): the start screen shows what you get (screenshots
+in `public/landing/`), how it works and the FAQ. `#demo` opens an example report from 300 of the owner's own chess.com games
+with every name replaced (`public/demo/games.json`) and the engine review precomputed (`public/demo/store.json`); it fetches
+nothing from a chess site and is never saved as a player. Pasted profile links fill the username and site
+(`src/ingest/profile.ts`). The first report shows a three-tip tour once (`cc:tour` in localStorage).
+
 Product context and research: the "Chess coach app brief" artifact.
 
 ## Run
@@ -75,6 +81,10 @@ reference/       the Python prototype the TS port was checked against
 node tools/build-openings.ts            # lichess-org/chess-openings (CC0) -> public/openings/book.json
 # download https://database.lichess.org/lichess_db_puzzle.csv.zst (CC0, ~311 MB) into .tmp/, then:
 node tools/build-puzzles.ts             # -> public/puzzles/ (~42k puzzles, 611 files, ~7 MB). Needs the zstd CLI.
+# example report (needs the local, gitignored archive in tests/fixtures/golden/chesscom/):
+node tools/build-demo.ts                # -> public/demo/games.json (300 games, names replaced; fails on any leak)
+npm run build && node tools/build-demo-store.ts   # -> public/demo/store.json (headless Chromium runs the review)
+npm run build && node tools/landing-shots.ts      # -> public/landing/*.jpg; bump DEMO_VERSION when demo data changes
 ```
 
 ## Golden tests

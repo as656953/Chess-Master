@@ -20,7 +20,11 @@ async function openPlayer(page: Page) {
   await expect(page.locator('.poster h1')).toBeVisible({ timeout: 30_000 });
 }
 
-test.beforeEach(async ({ page }) => { await mockSites(page); });
+test.beforeEach(async ({ page }, info) => {
+  await mockSites(page);
+  // the first-run tour would sit over the report; only the tour test sees it
+  if (!info.title.startsWith('tour')) await page.addInitScript(() => localStorage.setItem('cc:tour', 'done'));
+});
 
 test('first visit: username → report → Train → a puzzle on the board', async ({ page }) => {
   await openPlayer(page);
@@ -304,4 +308,73 @@ test('fair play: an opponent Lichess marked gets a note, a toggle out of the sta
   await expect(page.locator('.grow')).toHaveCount(1);
   await expect(page.locator('.grow .fp-tag')).toHaveText('Marked by Lichess');
   await expect(page.locator('.gflag input')).toBeChecked();
+});
+
+test('landing: the example report opens without a username and never asks a chess site', async ({ page }) => {
+  const chessRequests: string[] = [];
+  page.on('request', (r) => { if (/chess\.com|lichess\.org/.test(r.url())) chessRequests.push(r.url()); });
+  await page.goto('/');
+  await expect(page.locator('#lp-get-h')).toHaveText('What you get in two minutes');
+  await expect(page.locator('.lp-step')).toHaveCount(3);
+  await page.locator('#see-demo').click();
+  await expect(page.locator('.poster h1')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.demo-band')).toContainText('Example report.');
+  await expect(page.locator('.pm-meta')).toContainText('300 games');
+  await expect(page.locator('#share')).toHaveCount(0);
+  await expect(page.locator('#refresh')).toHaveCount(0);
+
+  await page.locator('a.tab[href="#games"]').click();
+  await expect(page.locator('.demo-band')).toBeVisible();
+  await expect(page.locator('.grow').first()).toContainText('Opponent');
+  // example games carry no link back to the real game
+  await page.goto('/#games/demo-0300');
+  await expect(page.locator('.vw-title')).toContainText('vs Opponent', { timeout: 30_000 });
+  await expect(page.locator('.demo-band')).toBeVisible();
+  await expect(page.locator('main a[target="_blank"]')).toHaveCount(0);
+  // a reload stays on the example
+  await page.reload();
+  await expect(page.locator('.demo-band')).toBeVisible({ timeout: 30_000 });
+  // and it never joins "Continue where you left off"
+  await page.locator('#demo-own').click();
+  await expect(page.locator('#username')).toBeFocused();
+  await expect(page.locator('#recent .player')).toHaveCount(0);
+  expect(chessRequests).toEqual([]);
+});
+
+test('landing: a pasted profile link fills the username and picks the site', async ({ page }) => {
+  await page.goto('/');
+  await page.fill('#username', `https://lichess.org/@/${PLAYER}`);
+  await expect(page.locator('#username')).toHaveValue(PLAYER);
+  await expect(page.locator('input[name="site"][value="lichess"]')).toBeChecked();
+  await expect(page.locator('#go-note')).toContainText('Lichess link');
+  await page.getByRole('button', { name: 'Analyze my games' }).first().click();
+  await expect(page.locator('.poster h1')).toBeVisible({ timeout: 30_000 });
+});
+
+test('landing: a username not found on one site offers the other', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.site').getByText('chess.com').click();
+  await page.fill('#username', PLAYER);
+  await page.getByRole('button', { name: 'Analyze my games' }).first().click();
+  const other = page.locator('#try-other');
+  await expect(other).toHaveText('Try Lichess instead', { timeout: 30_000 });
+  await other.click();
+  await expect(page.locator('.poster h1')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.pm-meta')).toContainText('Lichess');
+});
+
+test('tour: three tips on the first report, then never again', async ({ page }) => {
+  await openPlayer(page);
+  const tour = page.locator('.tour');
+  await expect(tour).toContainText('1 of 3');
+  await expect(tour).toContainText('Your biggest leak');
+  await tour.getByRole('button', { name: 'Next' }).click();
+  await expect(tour).toContainText('2 of 3');
+  await tour.getByRole('button', { name: 'Next' }).click();
+  await expect(tour).toContainText('Come back to Train');
+  await tour.getByRole('button', { name: 'Got it' }).click();
+  await expect(tour).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('.poster h1')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.tour')).toHaveCount(0);
 });

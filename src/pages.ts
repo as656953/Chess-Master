@@ -11,8 +11,9 @@ export function pageFor(hash: string): PageId | null {
 
 const back = '<a class="link" href="#" data-back>← Back</a>';
 
-function about(): string {
-  const faq: [string, string][] = [
+/** The questions people ask most, shared by About and the landing page. */
+export function faqItems(): [string, string][] {
+  return [
     ['Is it free?', 'Yes. The report, the deep review of your last 50 games, and all the training run in your browser, so there is no server cost per player.'],
     ['Where do my games go?', 'Nowhere but this browser. They are read from chess.com or Lichess (they are public there) and saved in this browser so your next visit is instant. See the privacy page.'],
     ['Why does the first visit take a minute or two?', 'Stockfish checks every move of your last 50 games right here in your browser. That is saved, so after the first time only new games are checked.'],
@@ -22,16 +23,23 @@ function about(): string {
     ['How do I get in touch?', `Email ${supportLink()}. Bug reports and ideas are very welcome.`],
     ['Does it work offline?', 'Once you have opened it, yes: your saved report, your games and the training you have used work without a connection. Add it to your home screen to use it like an app.'],
   ];
+}
+
+/** How it works in three steps (About and the landing page). */
+export const HOW_STEPS: readonly string[] = [
+  '<strong>Type your username.</strong> Your browser downloads your public games straight from chess.com or Lichess. No sign-up, and no server of ours in between.',
+  '<strong>Read your report.</strong> Your whole history gives the big picture in seconds: clock, openings, streaks. Meanwhile Stockfish checks every move of your last 50 games, right here in your browser.',
+  '<strong>Fix one habit at a time.</strong> The report ranks what costs you the most points, and Train drills it with positions from your own games. Your progress is saved in this browser, so the next visit picks up where you left off.',
+];
+
+function about(): string {
+  const faq = faqItems();
   return `<section class="band"><div class="wrap narrow page">
     ${back}
     <h1>About Chess Coach</h1>
     <p class="lead">Chess Coach reads your chess.com or Lichess history, finds the habits that cost you the most points, and trains them with positions from your own games.</p>
     <h2 id="how">How it works</h2>
-    <ol class="credits">
-      <li><strong>Type your username.</strong> Your browser downloads your public games straight from chess.com or Lichess. No sign-up, and no server of ours in between.</li>
-      <li><strong>Read your report.</strong> Your whole history gives the big picture in seconds: clock, openings, streaks. Meanwhile Stockfish checks every move of your last 50 games, right here in your browser.</li>
-      <li><strong>Fix one habit at a time.</strong> The report ranks what costs you the most points, and Train drills it with positions from your own games. Your progress is saved in this browser, so the next visit picks up where you left off.</li>
-    </ol>
+    <ol class="credits">${HOW_STEPS.map((x) => `<li>${x}</li>`).join('')}</ol>
     <h2>Questions</h2>
     <dl class="faq">${faq.map(([q, a]) => `<dt>${q}</dt><dd>${a}</dd>`).join('')}</dl>
     <h2>Credits and licences</h2>

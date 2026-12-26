@@ -109,7 +109,7 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
     <div class="vw-top">
       <a class="link" href="#games" id="vw-back">← All games</a>
       <h1 class="vw-title"><span class="res res-${game.outcome}">${resultWord}</span> vs ${esc(game.opp)} <span class="mut">(${int(game.oppRating)})</span></h1>
-      <p class="small mut">${esc(game.opening)} · ${esc(game.timeClass)} ${esc(game.control)} · you were ${game.color} · ${esc(date)} · <a href="${esc(game.url)}" target="_blank" rel="noopener">Open on ${game.source === 'lichess' ? 'Lichess' : 'chess.com'}</a></p>
+      <p class="small mut">${esc(game.opening)} · ${esc(game.timeClass)} ${esc(game.control)} · you were ${game.color} · ${esc(date)}${game.url ? ` · <a href="${esc(game.url)}" target="_blank" rel="noopener">Open on ${game.source === 'lichess' ? 'Lichess' : 'chess.com'}</a>` : ''}</p>
     </div>
     <div class="vw-main">
       <div class="vw-boardcol">

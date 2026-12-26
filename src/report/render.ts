@@ -191,7 +191,7 @@ function moments({ review }: Ctx): string {
       <p class="small"><strong>${pawns(m.cpBefore)} → ${pawns(m.cpAfter)}</strong>${m.move.clock !== null ? ` · ${clockText(m.move.clock)} on your clock` : ''} · you were ${m.game.color}</p>
       <p class="small">${esc(explainMoment(m))}</p>
       ${m.refutation.length ? `<p class="small mut">Their best reply: <span class="mono">${esc(m.refutation.join(' '))}</span></p>` : ''}
-      <p class="small frame-links"><a href="${esc(gameHref(m.game.id, m.move.ply))}">Step through it</a> · <a href="${esc(m.game.url)}" target="_blank" rel="noopener">Open on the site</a></p>
+      <p class="small frame-links"><a href="${esc(gameHref(m.game.id, m.move.ply))}">Step through it</a>${m.game.url ? ` · <a href="${esc(m.game.url)}" target="_blank" rel="noopener">Open on the site</a>` : ''}</p>
     </article>`).join('')}</div></div></section>`;
 }
 

@@ -81,7 +81,7 @@ input:focus { border-color: var(--acc); outline: none; }
 /* layout */
 .hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: clamp(22px, 4vw, 56px); align-items: center; }
 @media (max-width: 860px) { .hero { grid-template-columns: minmax(0, 1fr); } }
-.landing { min-height: calc(92vh - 72px); display: flex; align-items: center; }
+.landing { min-height: calc(86vh - 72px); display: flex; align-items: center; }
 .landing .wrap { width: 100%; }
 .demo .board { margin-inline: auto; max-width: 440px; }
 .top { padding-block: 14px; border-bottom: 1px solid var(--line); }
@@ -459,6 +459,8 @@ button.ghost kbd { background: rgba(255, 255, 255, .12); }
   body:has(.topbar .tabs) { padding-bottom: calc(66px + env(safe-area-inset-bottom)); }
   body:has(.topbar .tabs) .toast { bottom: calc(80px + env(safe-area-inset-bottom)); }
   .pm-btn { max-width: 52vw; }
+  .topbar .brand { min-width: 0; }
+  .topbar .brand-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .site-links a { font-size: 14px; }
 }
 @media (max-width: 340px) { .site-top .brand-name { display: none; } }
@@ -480,3 +482,34 @@ button.ghost kbd { background: rgba(255, 255, 255, .12); }
 .bars.neutral .bar.worst { color: var(--bad); }
 .bars.neutral .bar.worst span { font-weight: 700; }
 .group-note { margin: 12px 0 0; }
+
+/* landing: what you get (a scoresheet of three rows, not a grid), how it works, questions */
+.lp-sheet { list-style: none; padding: 0; margin: 8px 0 24px; display: grid; gap: clamp(24px, 4vw, 44px); }
+.lp-step { display: grid; grid-template-columns: 48px minmax(0, 0.85fr) minmax(0, 1.15fr); gap: clamp(14px, 3vw, 36px); align-items: start; padding-top: clamp(20px, 3vw, 32px); border-top: 1px solid var(--line); }
+.lp-n { font-family: var(--f-mono); font-size: 26px; font-weight: 700; color: var(--dim); font-variant-numeric: tabular-nums; }
+.lp-copy p { color: var(--mut); max-width: 46ch; margin: 0; }
+.lp-shot { margin: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--sunk); }
+.lp-shot img { display: block; width: 100%; height: auto; }
+@media (max-width: 860px) {
+  .lp-step { grid-template-columns: 36px minmax(0, 1fr); }
+  .lp-shot { grid-column: 1 / -1; }
+}
+.lp-steps { padding-left: 22px; display: grid; gap: 14px; max-width: 64ch; }
+.lp-steps li { color: var(--mut); }
+.lp-steps strong { color: var(--ink); }
+.lp-end .wrap { display: grid; justify-items: center; gap: 10px; text-align: center; }
+
+/* example report banner, under the header on every example screen */
+.demo-band { padding-block: 12px; background: var(--sunk); border-bottom: 1px solid var(--line); }
+.demo-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; }
+.demo-bar p { margin: 0; max-width: 72ch; }
+
+/* first-run tour: one tip at a time, next to what it explains */
+.tour { position: fixed; z-index: 60; width: min(340px, calc(100vw - 24px)); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px 10px; box-shadow: 0 6px 0 var(--sunk); }
+.tour.tour-free { left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); }
+.tour h2 { font-size: 20px; margin: 0 0 6px; }
+.tour p { margin: 0 0 10px; }
+.tour .tour-n { margin: 0 0 4px; }
+.tour-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.tour-actions button:not(.link) { min-height: 44px; }
+.tour-on { outline: 3px solid var(--ink); outline-offset: 4px; border-radius: 4px; }
