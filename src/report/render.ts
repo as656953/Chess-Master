@@ -30,6 +30,8 @@ interface Ctx {
   tc?: TcChoice;
   /** a seasonal notice under the time-control switch (the year-in-review link) */
   banner?: string;
+  /** the note about games against accounts the site closed or marked (fair play) */
+  fairPlay?: string;
 }
 
 const bar = (label: string, value: number, max: number, text: string, cls = '') =>
@@ -88,7 +90,7 @@ export function header({ site, name, h }: Pick<Ctx, 'site' | 'name' | 'h'>, tab:
   <form id="settings-pop" class="wrap keys-box settings settings-pop" hidden aria-label="Board settings">${settingsPanel()}</form></header>`;
 }
 
-function figures({ h, review }: Ctx): string {
+function figures({ h, review, fairPlay }: Ctx): string {
   const main = h.byTimeClass[h.mainTimeClass];
   const ratings = h.monthly.map((m) => m.ratings[h.mainTimeClass]).filter((x): x is number => !!x);
   const now = ratings.at(-1), peak = ratings.length ? Math.max(...ratings) : undefined;
@@ -106,7 +108,7 @@ function figures({ h, review }: Ctx): string {
     figs.push([String(p.thrown), `won positions (+3) not won, last ${p.games} games`, p.thrown / p.games >= 0.15]);
   }
   return `<section class="band alt"><div class="wrap"><h2>Your record</h2><div class="figs">${figs.map(([n, l, a]) =>
-    `<div class="fig"><div class="n ${a ? 'a' : ''}">${esc(n)}</div><div class="small mut">${esc(l)}</div></div>`).join('')}</div></div></section>`;
+    `<div class="fig"><div class="n ${a ? 'a' : ''}">${esc(n)}</div><div class="small mut">${esc(l)}</div></div>`).join('')}</div>${fairPlay ?? ''}</div></section>`;
 }
 
 /**

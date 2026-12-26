@@ -6,14 +6,23 @@ import { gameAccuracy } from '../engine/accuracy';
 import { esc, int } from '../report/format';
 import { DEFAULT_FILTER, filterGames, type GameFilter } from './filters';
 import { gameHref } from './route';
+import { verdictBadge } from '../fairplay/view';
 
 const PAGE = 50;
 /** The filter survives going into a game and back. */
 let filter: GameFilter = { ...DEFAULT_FILTER };
 let shown = PAGE;
 
+/** Open the list on games against flagged opponents only (the report's "See these games"). */
+export function showFlaggedGames(): void {
+  filter = { ...DEFAULT_FILTER, flagged: true };
+  shown = PAGE;
+}
+
 export async function renderGames(ctx: TrainCtx): Promise<void> {
   const token = claimView(ctx);
+  const flagged = ctx.flagged?.() ?? new Set<string>();
+  if (!flagged.size) filter = { ...filter, flagged: false };
   const classes = [...new Set(ctx.games.map((g) => g.timeClass))].sort();
   const seg = (name: keyof GameFilter, opts: [string, string][]) =>
     `<fieldset class="seg"><legend class="sr">${name}</legend>${opts.map(([v, l]) =>
@@ -28,6 +37,7 @@ export async function renderGames(ctx: TrainCtx): Promise<void> {
       </select></label>
       ${seg('result', [['all', 'All'], ['W', 'Wins'], ['D', 'Draws'], ['L', 'Losses']])}
       ${seg('color', [['all', 'Both'], ['white', 'White'], ['black', 'Black']])}
+      ${flagged.size ? `<label class="check gflag"><input type="checkbox" name="flagged" ${filter.flagged ? 'checked' : ''}><span>Only vs accounts ${ctx.site === 'lichess' ? 'Lichess marked' : 'closed for fair play'}</span></label>` : ''}
       <label class="gsearch"><span class="sr">Search opening or opponent</span><input type="search" name="query" value="${esc(filter.query)}" placeholder="Opening or opponent" autocomplete="off"></label>
     </form>
     <p class="small mut" id="gcount" aria-live="polite"></p>
@@ -41,13 +51,13 @@ export async function renderGames(ctx: TrainCtx): Promise<void> {
   const count = ctx.root.querySelector('#gcount') as HTMLElement;
 
   const draw = async () => {
-    const all = filterGames(ctx.games, filter);
+    const all = filterGames(ctx.games, filter, flagged);
     const page = all.slice(0, shown);
     count.textContent = `${int(all.length)} game${all.length === 1 ? '' : 's'}`;
     more.hidden = all.length <= shown;
     list.innerHTML = page.map((g) => `<li><a class="grow" href="${esc(gameHref(g.id))}">
       <span class="res res-${g.outcome}" title="${g.outcome === 'W' ? 'Win' : g.outcome === 'L' ? 'Loss' : 'Draw'}">${g.outcome === 'W' ? 'Won' : g.outcome === 'L' ? 'Lost' : 'Draw'}</span>
-      <span class="g-main"><strong>vs ${esc(g.opp)} <span class="mut">(${int(g.oppRating)})</span></strong><span class="small mut">${esc(g.opening)}</span></span>
+      <span class="g-main"><strong>vs ${esc(g.opp)} <span class="mut">(${int(g.oppRating)})</span></strong>${flagged.has(g.opp.toLowerCase()) ? verdictBadge(ctx.site) : ''}<span class="small mut">${esc(g.opening)}</span></span>
       <span class="g-meta small mut">${esc(g.timeClass)} · ${g.color} · ${esc(new Date(g.end).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }))}</span>
       <span class="g-acc" data-id="${esc(g.id)}"><span class="small mut">Not reviewed</span></span>
     </a></li>`).join('') || '<li class="mut">No games match these filters.</li>';
@@ -70,6 +80,7 @@ export async function renderGames(ctx: TrainCtx): Promise<void> {
       result: pick('result', ['all', 'W', 'D', 'L'] as const, 'all'),
       color: pick('color', ['all', 'white', 'black'] as const, 'all'),
       query: String(fd.get('query') ?? '').slice(0, 60),
+      flagged: fd.get('flagged') === 'on',
     };
     shown = PAGE;
     void draw();

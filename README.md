@@ -35,6 +35,11 @@ move grades, and:
 swipeable cards (games, rating arc, best month, signature openings, win streak, biggest upset, clock), built from game records
 only, each shareable as a 1080×1350 image; `#p/<site>/<name>/wrapped` links open a player's year.
 
+**Fair play** (`src/fairplay/`): official verdicts only, never a score of our own. Opponents from the last 300 games are looked
+up after the report loads (chess.com profiles one at a time, `status: "closed:fair_play_violations"`; Lichess `POST /api/users`
+in batches of 300, `tosViolation: true`) and cached in IndexedDB (`fp:<site>:<opp>`; flags kept, clear answers re-asked after 30
+days). Flagged games get a tag and a filter in Games, and a note under "Your record" can leave them out of the history numbers.
+
 Product context and research: the "Chess coach app brief" artifact.
 
 ## Run

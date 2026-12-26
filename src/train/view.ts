@@ -38,6 +38,8 @@ export interface TrainCtx {
   engine: () => Analyzer;
   root: HTMLElement;
   isCurrent: () => boolean;
+  /** opponents with an official fair-play verdict (lowercase names); the Games list marks them */
+  flagged?: () => ReadonlySet<string>;
 }
 
 /** Tagger themes that have no puzzle shard of their own. */

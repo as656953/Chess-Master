@@ -12,9 +12,14 @@ import { tcBar } from './render';
 /** A deep review of one time control, and how many games the player had when it was made (to spot new ones). */
 export interface ReviewEntry { review: Review | null; games: number }
 
-/** The active time control for Report or Train: the address, else the player's saved choice, else the most played. */
-export function tcView(site: Source, name: string, games: Game[], tab: 'report' | 'train', reviews: ReadonlyMap<string, ReviewEntry>) {
-  const all = history(games);
+/**
+ * The active time control for Report or Train: the address, else the player's saved choice, else the most played.
+ * `exclude` (game ids) leaves games out of the history numbers only; the engine reviews always see every game.
+ */
+export function tcView(site: Source, name: string, games: Game[], tab: 'report' | 'train', reviews: ReadonlyMap<string, ReviewEntry>, exclude?: ReadonlySet<string>) {
+  // never leave a view empty: if every game would go, the numbers keep them all
+  const stats = (gs: readonly Game[]) => { const k = exclude?.size ? gs.filter((g) => !exclude.has(g.id)) : gs; return k.length ? k : gs; };
+  const all = history(stats(games));
   const options = tcOptions(games);
   const fromUrl = parseTc(location.hash);
   let tc: TcChoice = resolveTc(fromUrl, readTc(site, name), options, all.mainTimeClass);
@@ -22,7 +27,7 @@ export function tcView(site: Source, name: string, games: Game[], tab: 'report' 
   // Train drills come from one time control's review; "All" there means the main one
   if (tab === 'train' && tc === ALL) tc = all.mainTimeClass;
   const reviewTc = tc === ALL ? null : tc;
-  const h = tc === ALL ? all : history(gamesFor(games, tc));
+  const h = tc === ALL ? all : history(stats(gamesFor(games, tc)));
   const entry = reviewTc ? reviews.get(reviewTc) : undefined;
   return { all, options, tc, reviewTc, h, entry, mainTc: all.mainTimeClass, bar: tcBar(options, tc, tab) };
 }

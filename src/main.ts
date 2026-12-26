@@ -16,7 +16,6 @@ import { gamesFor, hashTab, viewFor } from './report/timecontrol';
 import { renderTrain, ensureDeck, refreshDueBadge } from './train/view';
 import { leaveTrain } from './train/drills';
 import { leaveViewer, renderViewer } from './review/viewer';
-import { renderGames } from './review/games-view';
 import { parseGamesRoute } from './review/route';
 import { applyBoardPrefs, bindSettings } from './review/settings';
 import { boardHtml } from './report/board';
@@ -34,13 +33,18 @@ import { cardLines, parseShareHash, shareReport } from './report/share';
 import { pickHabits, headline } from './report/habits';
 import { leaveWrapped, renderWrapped, wrappedBanner } from './wrapped/view';
 import { buildWrapped, wrappedSeason } from './wrapped/stats';
+import { renderGames } from './review/games-view';
+import { checkOpponents, knownFlags } from './fairplay/lookup';
+import { fairPlaySummary } from './fairplay/status';
+import { fairPlayNote } from './fairplay/view';
+import { showFlaggedGames } from './review/games-view';
 import { bindPlayerMenu, fillFooter, installShortcuts, isAppRoute, notFoundPage, siteHeader } from './shell';
 
 const app = document.getElementById('app') as HTMLElement;
 let engine: UciEngine | null = null;
 let runId = 0;
 /** the player whose report is on screen, for tab switches; reviews by time control */
-let current: { site: Source; name: string; games: Game[]; reviews: Map<string, ReviewEntry> } | null = null;
+let current: { site: Source; name: string; games: Game[]; reviews: Map<string, ReviewEntry>; flagged: Set<string> } | null = null;
 /** the time control whose review the screen is showing (null on Games and on "All") */
 let shownTc: string | null = null;
 /** the time control whose review the screen needs (Games uses the main one); any other review stops to free the engine */
@@ -262,9 +266,13 @@ async function start(site: Source, name: string, refresh: boolean) {
     return;
   }
   void rememberPlayer(site, name, loaded);
-  await show(site, name, loaded.games);
+  const shown = show(site, name, loaded.games);
+  void fairPlayCheck(id, site, name, loaded.games, false);
+  await shown;
   // shown from this browser's cache: now quietly ask the site for anything played since
   if (id === runId && loaded.fromCache && isStale(loaded.fetchedAt)) await topUp(id, site, name, loaded.games.length);
+  // the opponents' account check goes last, so it never runs alongside a game download from the same site
+  if (id === runId && current) void fairPlayCheck(id, site, name, current.games, true);
 }
 
 /** One deep review per time control at a time: a second request for the same one waits for the first. */
@@ -372,7 +380,7 @@ function show(site: Source, name: string, games: Game[]): Promise<void> | undefi
   const gamesRoute = parseGamesRoute(location.hash);
   const samePlayer = current?.site === site && current?.name === name;
   const sameView = samePlayer && onTrain;
-  current = { site, name, games, reviews: samePlayer && current ? current.reviews : new Map() };
+  current = { site, name, games, reviews: samePlayer && current ? current.reviews : new Map(), flagged: samePlayer && current ? current.flagged : new Set() };
   const id = runId;
   if (location.hash === '#wrapped') {
     const all = history(games);
@@ -414,13 +422,16 @@ function show(site: Source, name: string, games: Game[]): Promise<void> | undefi
       get review() { return current?.name === name ? current.reviews.get(mainTc)?.review ?? null : null; },
       engine: getEngine, root: document.getElementById('games-root') as HTMLElement,
       isCurrent: () => id === runId && location.hash.startsWith('#games') && current?.name === name,
+      flagged: () => (current?.name === name ? current.flagged : new Set<string>()),
     };
     const game = gamesRoute.view === 'game' ? games.find((g) => g.id === gamesRoute.id) : undefined;
     if (game && gamesRoute.view === 'game') void renderViewer(gctx, game, gamesRoute.ply, () => { location.hash = '#games'; });
     else void renderGames(gctx);
     return pending;
   }
-  const v = tcView(site, name, games, onTrain ? 'train' : 'report', current.reviews);
+  const fp = fairPlaySummary(games, current.flagged);
+  const excluded = fp.games > 0 && readExclude(site, name);
+  const v = tcView(site, name, games, onTrain ? 'train' : 'report', current.reviews, excluded ? fp.ids : undefined);
   shownTc = v.reviewTc;
   wantedTc = v.reviewTc;
   const pending = v.reviewTc && v.entry?.games !== games.length ? ensureReview(id, site, name, games, v.reviewTc, v.mainTc) : undefined;
@@ -456,12 +467,14 @@ function show(site: Source, name: string, games: Game[]): Promise<void> | undefi
   const scrollY = window.scrollY;
   const season = wrappedSeason();
   const banner = season && buildWrapped(games, season) ? wrappedBanner(season) : '';
-  app.innerHTML = `<main>${renderReport({ site, name, h: view.h, hAll: v.all, review: view.review, tc: v.tc, tcBar: v.bar, banner })}</main>`;
+  const fairPlay = fairPlayNote(site, fp, excluded);
+  app.innerHTML = `<main>${renderReport({ site, name, h: view.h, hAll: v.all, review: view.review, tc: v.tc, tcBar: v.bar, banner, fairPlay })}</main>`;
   if (view.review || samePlayer) window.scrollTo({ top: scrollY });
   if (v.entry && v.entry.review === null && v.entry.games === games.length) noReviewNote();
   bindHeader(site, name);
   bindJumps();
   bindShare(site, name, view.h, view.review);
+  bindFairPlay(site, name);
   revealTc();
   void fillCompare(() => id === runId, site, name, games, v.tc, current.reviews);
   return pending;
@@ -488,6 +501,51 @@ function bindShare(site: Source, name: string, h: ReturnType<typeof history>, re
       btn.disabled = false;
     }
   });
+}
+
+/** The fair-play note: leave those games out of the numbers (or count them again), or list them. */
+function bindFairPlay(site: Source, name: string) {
+  document.getElementById('fp-toggle')?.addEventListener('click', () => {
+    writeExclude(site, name, !readExclude(site, name));
+    if (current) show(current.site, current.name, current.games);
+    document.getElementById('fair-play')?.scrollIntoView({ block: 'center' });
+  });
+  document.querySelector('.fp-see')?.addEventListener('click', () => showFlaggedGames());
+}
+
+/**
+ * Official fair-play verdicts on this player's opponents: what this browser already knows first (no network),
+ * then a background check of anyone new or stale. Redraws Report or the Games list only if the answer changed.
+ */
+async function fairPlayCheck(id: number, site: Source, name: string, games: Game[], network: boolean) {
+  const live = () => id === runId && current?.site === site && current.name === name;
+  const apply = (flags: Set<string>) => {
+    if (!live() || !current) return;
+    const before = current.flagged;
+    if (flags.size === before.size && [...flags].every((f) => before.has(f))) return;
+    current.flagged = flags;
+    // never redraw over a game being stepped through, a drill, or the year in chess
+    const h = location.hash;
+    if (document.querySelector('.drill, .vw-main, .wr-track')) return;
+    if (h === '' || h.startsWith('#report') || h === '#games') { gamesShown = ''; show(current.site, current.name, current.games); }
+  };
+  try {
+    apply(await knownFlags(site, games));
+    if (!network || !navigator.onLine) return;
+    apply(await checkOpponents(site, games, { isCurrent: live }));
+  } catch (e) {
+    console.warn('Fair-play check unavailable', e);
+  }
+}
+
+const excludeKey = (site: Source, name: string) => `cc:fpx:${site}:${name.toLowerCase()}`;
+
+function readExclude(site: Source, name: string): boolean {
+  try { return localStorage.getItem(excludeKey(site, name)) === '1'; } catch { return false; }
+}
+
+function writeExclude(site: Source, name: string, on: boolean) {
+  try { if (on) localStorage.setItem(excludeKey(site, name), '1'); else localStorage.removeItem(excludeKey(site, name)); } catch { /* private mode: not remembered */ }
 }
 
 /** In-page links ("See all fixes") scroll instead of changing the hash, which would re-render the report. */
