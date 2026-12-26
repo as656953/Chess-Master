@@ -1,0 +1,47 @@
+/* Year in chess (#wrapped). DESIGN.md: one big figure per card in the display face; teal for strengths, red only
+   for the clock leak (large bold text); flat panels, no gradients or glow. */
+
+/* a text-link that is a button (the base button style is the green primary) */
+button.link { background: none; box-shadow: none; padding: 0; margin: 0; min-height: 44px; color: var(--lt); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+button.link:hover { background: none; color: var(--acc-hi); }
+button.link:active { transform: none; box-shadow: none; }
+
+.wr-band { padding-block: 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.wr-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 20px; }
+.wr-banner p { margin: 0; }
+
+.wrapped .wr { max-width: 560px; }
+.wr-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; border-radius: 12px; overscroll-behavior-x: contain; }
+.wr-track::-webkit-scrollbar { display: none; }
+.wcard {
+  flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always;
+  min-height: clamp(420px, 64vh, 640px); padding: clamp(24px, 6vw, 48px);
+  display: flex; flex-direction: column; justify-content: center;
+  background: var(--panel); border-radius: 12px;
+}
+.wc-eye { margin: 0 0 8px; color: var(--mut); font-size: 16px; font-weight: 700; }
+.wc-big {
+  margin: 0 0 20px; font-family: var(--f-display); font-weight: 820; font-stretch: 118%; letter-spacing: -0.02em;
+  font-size: clamp(64px, 18vw, 128px); line-height: .95; overflow-wrap: break-word; hyphens: none;
+}
+.wc-big.mid { font-size: clamp(44px, 12vw, 88px); line-height: 1; }
+.wc-big.long { font-size: clamp(34px, 8.5vw, 56px); line-height: 1.05; }
+.tone-strength .wc-big { color: var(--strong); }
+.tone-leak .wc-big { color: var(--bad); }
+.wc-line { margin: 0 0 8px; font-size: 20px; line-height: 1.45; }
+.wc-sub { margin: 0; color: var(--mut); font-size: 15px; font-weight: 700; }
+.wc-actions { margin-top: 24px; gap: 20px; align-items: center; }
+
+.wr-nav { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
+.wr-nav .icon-btn { min-width: 44px; padding: 0; font-size: 26px; line-height: 1; }
+.wr-dots { display: flex; flex: 1; justify-content: center; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.wr-dots li { width: 8px; height: 8px; border-radius: 50%; background: var(--line); transition: background 150ms ease, transform 150ms ease; }
+.wr-dots li.on { background: var(--ink); transform: scale(1.25); }
+
+@media (max-width: 480px) {
+  .wc-big { font-stretch: 100%; }
+  .wcard { min-height: clamp(360px, 56vh, 560px); }
+  .wr-nav { flex-wrap: wrap; }
+  .wr-nav .share-btn { flex: 1 0 100%; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) { .wr-dots li { transition: none; } }

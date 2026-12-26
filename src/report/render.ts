@@ -27,6 +27,8 @@ interface Ctx {
   /** the time-control switch under the header ('' with a single time control) */
   tcBar?: string;
   tc?: TcChoice;
+  /** a seasonal notice under the time-control switch (the year-in-review link) */
+  banner?: string;
 }
 
 const bar = (label: string, value: number, max: number, text: string, cls = '') =>
@@ -37,6 +39,7 @@ export function renderReport(ctx: Ctx): string {
   return [
     header({ ...ctx, h: ctx.hAll ?? ctx.h }, 'report'),
     ctx.tcBar ?? '',
+    ctx.banner ?? '',
     poster(ctx.h, habits, !!ctx.review),
     `<section class="band" id="review-slot">${ctx.review ? '' : ctx.tc === ALL ? allNote() : reviewPlaceholder(habits[0] ? habitActions(habits[0])[0] : undefined)}</section>`,
     fixQueue(ctx.h, habits, ctx.review),
@@ -51,7 +54,8 @@ export function renderReport(ctx: Ctx): string {
   ].join('');
 }
 
-export type Tab = 'report' | 'train' | 'games';
+/** 'wrapped' is reached from a banner, not a tab: no tab is marked current on it. */
+export type Tab = 'report' | 'train' | 'games' | 'wrapped';
 
 /**
  * One segment per time control the player has, with game counts. Links, so the choice is in the address

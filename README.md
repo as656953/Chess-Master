@@ -31,6 +31,10 @@ move grades, and:
 - free analysis: move any piece and see Stockfish's top three lines live, in its own engine worker (`analysis.ts`,
   `analysis-view.ts`).
 
+**Year in chess** (`src/wrapped/`): in December and January, a banner on the report opens "Your 2026 in chess" at `#wrapped`:
+swipeable cards (games, rating arc, best month, signature openings, win streak, biggest upset, clock), built from game records
+only, each shareable as a 1080×1350 image; `#p/<site>/<name>/wrapped` links open a player's year.
+
 Product context and research: the "Chess coach app brief" artifact.
 
 ## Run

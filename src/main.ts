@@ -6,6 +6,7 @@ import './report/report.css';
 import './review/review.css';
 import './train/feedback.css';
 import './account/account.css';
+import './wrapped/wrapped.css';
 import type { Game, Source } from './types';
 import { deepReview, history, loadGames, pickForReview, recentPlayers, rememberPlayer, forgetPlayer, LICHESS_MAX, type Loaded, type Review } from './pipeline';
 import { isStale, timeAgo, type PlayerEntry } from './players';
@@ -31,6 +32,8 @@ import { installSync } from './account/sync';
 import { accountPageFor, renderAccountPage, type AccountPage } from './account/views';
 import { cardLines, parseShareHash, shareReport } from './report/share';
 import { pickHabits, headline } from './report/habits';
+import { leaveWrapped, renderWrapped, wrappedBanner } from './wrapped/view';
+import { buildWrapped, wrappedSeason } from './wrapped/stats';
 
 const app = document.getElementById('app') as HTMLElement;
 let engine: UciEngine | null = null;
@@ -49,6 +52,7 @@ const getEngine = () => (engine ??= createBrowserEngine());
 function showPage(id: PageId) {
   leaveTrain();
   leaveViewer();
+  leaveWrapped();
   gamesShown = '';
   app.innerHTML = `<main>${renderPage(id)}</main>`;
   window.scrollTo({ top: 0 });
@@ -63,6 +67,7 @@ let leaveAccount: (() => void) | null = null;
 function showAccount(page: AccountPage) {
   leaveTrain();
   leaveViewer();
+  leaveWrapped();
   gamesShown = '';
   leaveAccount?.();
   window.scrollTo({ top: 0 });
@@ -85,14 +90,14 @@ window.addEventListener('hashchange', () => {
   if (page) { showPage(page); return; }
   const shared = parseShareHash(location.hash);
   if (shared) {
-    history_replace('report');
+    history_replace(shared.wrapped ? 'wrapped' : 'report');
     writePrefs(shared);
     void start(shared.site, shared.name, false);
     return;
   }
   if (current) { show(current.site, current.name, current.games); return; }
   // no player on screen yet (the app was opened on Account, About…): a report/train/games link resumes the last one
-  if (/^#(report|train|games)/.test(location.hash)) void boot();
+  if (/^#(report|train|games|wrapped)/.test(location.hash)) void boot();
 });
 
 const DEMO_FEN = 'r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P4/2PBPN2/PP1N1PPP/R1BQ1RK1 w - - 0 8';
@@ -100,10 +105,12 @@ const DEMO_FEN = 'r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P4/2PBPN2/PP1N1PPP/R1BQ1RK1 w - 
 function landing(error = '') {
   leaveTrain();
   leaveViewer();
+  leaveWrapped();
   current = null;
   stopEngine();
   if (location.hash) history_replace('');
   const last = readPrefs();
+  const season = wrappedSeason();
   app.innerHTML = `
   <main class="band landing"><div class="wrap hero">
     <div>
@@ -117,6 +124,7 @@ function landing(error = '') {
         <label for="username" class="sr">Username</label>
         <div class="row"><input id="username" name="username" autocomplete="username" spellcheck="false" autocapitalize="off" required placeholder="Your username" value="${esc(last.name)}"><button type="submit">Analyze my games</button></div>
         <p class="err" role="alert">${esc(error)}</p>
+        ${season ? `<p class="small"><button type="button" class="link" id="go-wrapped">New: see your ${season} in chess →</button></p>` : ''}
       </form>
       <div id="recent" class="recent"></div>
       ${ACCOUNTS ? '<p class="small"><a href="#account">Sign in</a> to keep your training in sync across devices (Pro).</p>' : ''}
@@ -125,8 +133,8 @@ function landing(error = '') {
     <div class="demo">${boardHtml(DEMO_FEN, 'white', { played: ['d2', 'f1'], best: ['e3', 'e4'] }, 'Example position')}</div>
   </div></main>`;
   const form = document.getElementById('go') as HTMLFormElement;
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
+  /** The site and a valid username from the form, or null after showing why not. */
+  const chosen = (): { site: Source; name: string } | null => {
     const fd = new FormData(form);
     const site: Source = fd.get('site') === 'lichess' ? 'lichess' : 'chesscom';
     const name = String(fd.get('username') ?? '').trim();
@@ -134,9 +142,20 @@ function landing(error = '') {
       checkUsername(name);
     } catch (err) {
       (form.querySelector('.err') as HTMLElement).textContent = (err as Error).message;
-      return;
+      return null;
     }
-    open(site, name);
+    return { site, name };
+  };
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const c = chosen();
+    if (c) open(c.site, c.name);
+  });
+  document.getElementById('go-wrapped')?.addEventListener('click', () => {
+    const c = chosen();
+    if (!c) { (document.getElementById('username') as HTMLInputElement).focus(); return; }
+    history_replace('wrapped');
+    open(c.site, c.name);
   });
   (document.getElementById('username') as HTMLInputElement).focus();
   void fillRecent(last);
@@ -342,6 +361,24 @@ function show(site: Source, name: string, games: Game[]): Promise<void> | undefi
   const sameView = samePlayer && onTrain;
   current = { site, name, games, reviews: samePlayer && current ? current.reviews : new Map() };
   const id = runId;
+  if (location.hash === '#wrapped') {
+    const all = history(games);
+    const mainTc = all.mainTimeClass;
+    shownTc = null;
+    wantedTc = mainTc;
+    const main = current.reviews.get(mainTc);
+    const pending = main?.games === games.length ? undefined : ensureReview(id, site, name, games, mainTc, mainTc);
+    // a background refresh mustn't jump someone back to the first card
+    if (samePlayer && document.querySelector('.wr-track, .wrapped-empty')) return pending;
+    leaveTrain();
+    leaveViewer();
+    gamesShown = '';
+    app.innerHTML = `<main>${header({ site, name, h: all }, 'wrapped')}<div id="wrapped-root"></div></main>`;
+    bindHeader(site, name);
+    window.scrollTo({ top: 0 });
+    renderWrapped({ site, name, games, year: wrappedSeason() ?? new Date().getFullYear() - 1, root: document.getElementById('wrapped-root') as HTMLElement, toast });
+    return pending;
+  }
   if (gamesRoute) {
     const all = history(games);
     const mainTc = all.mainTimeClass;
@@ -356,6 +393,7 @@ function show(site: Source, name: string, games: Game[]): Promise<void> | undefi
     gamesShown = key;
     leaveTrain();
     leaveViewer();
+    leaveWrapped();
     app.innerHTML = `<main>${header({ site, name, h: all }, 'games')}<div id="games-root"></div></main>`;
     bindHeader(site, name);
     const gctx = {
@@ -381,6 +419,7 @@ function show(site: Source, name: string, games: Game[]): Promise<void> | undefi
     if (!route && sameView && document.querySelector('.drill')) return pending;
     leaveTrain();
     leaveViewer();
+    leaveWrapped();
     gamesShown = '';
     app.innerHTML = `<main>${header({ site, name, h: v.all }, 'train')}${v.bar}<div id="train-root"></div></main>`;
     bindHeader(site, name);
@@ -399,9 +438,12 @@ function show(site: Source, name: string, games: Game[]): Promise<void> | undefi
   }
   leaveTrain(); // leaving Train mid-drill: destroy its board / sparring engine
   leaveViewer();
+  leaveWrapped();
   gamesShown = '';
   const scrollY = window.scrollY;
-  app.innerHTML = `<main>${renderReport({ site, name, h: view.h, hAll: v.all, review: view.review, tc: v.tc, tcBar: v.bar })}</main>`;
+  const season = wrappedSeason();
+  const banner = season && buildWrapped(games, season) ? wrappedBanner(season) : '';
+  app.innerHTML = `<main>${renderReport({ site, name, h: view.h, hAll: v.all, review: view.review, tc: v.tc, tcBar: v.bar, banner })}</main>`;
   if (view.review || samePlayer) window.scrollTo({ top: scrollY });
   if (v.entry && v.entry.review === null && v.entry.games === games.length) noReviewNote();
   bindHeader(site, name);
@@ -509,14 +551,14 @@ async function boot() {
   // a shared report link opens that player's report (their games are public)
   const shared = parseShareHash(location.hash);
   if (shared) {
-    history_replace('report');
+    history_replace(shared.wrapped ? 'wrapped' : 'report');
     writePrefs(shared);
     setPicking(false);
     void start(shared.site, shared.name, false);
     return;
   }
   const last = readPrefs();
-  if ((hashTab(location.hash) === '#report' || location.hash.startsWith('#train') || location.hash.startsWith('#games')) && validName(last.name)) {
+  if ((hashTab(location.hash) === '#report' || location.hash === '#wrapped' || location.hash.startsWith('#train') || location.hash.startsWith('#games')) && validName(last.name)) {
     void start(last.site, last.name, false);
     return;
   }

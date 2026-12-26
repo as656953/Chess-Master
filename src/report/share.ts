@@ -7,18 +7,20 @@ import { checkUsername } from '../ingest/common';
 
 const SITE_NAME: Record<Source, string> = { chesscom: 'chess.com', lichess: 'Lichess' };
 
-export function parseShareHash(hash: string): { site: Source; name: string } | null {
-  const m = /^#p\/(chesscom|lichess)\/([^/?#]+)$/.exec(hash);
+/** "#p/<site>/<name>" opens that player's report; "#p/<site>/<name>/wrapped" their year in chess. */
+export function parseShareHash(hash: string): { site: Source; name: string; wrapped?: true } | null {
+  const m = /^#p\/(chesscom|lichess)\/([^/?#]+)(\/wrapped)?$/.exec(hash);
   if (!m) return null;
   try {
-    return { site: m[1] as Source, name: checkUsername(decodeURIComponent(m[2])) };
+    const out = { site: m[1] as Source, name: checkUsername(decodeURIComponent(m[2])) };
+    return m[3] ? { ...out, wrapped: true } : out;
   } catch {
     return null;
   }
 }
 
-export function shareUrl(origin: string, site: Source, name: string): string {
-  return `${origin}/#p/${site}/${encodeURIComponent(name)}`;
+export function shareUrl(origin: string, site: Source, name: string, wrapped = false): string {
+  return `${origin}/#p/${site}/${encodeURIComponent(name)}${wrapped ? '/wrapped' : ''}`;
 }
 
 export interface CardInput {
@@ -56,11 +58,11 @@ export function cardLines(c: CardInput): CardLines {
 // ---------------------------------------------------------------- drawing (browser only)
 
 const W = 1200, H = 630;
-const C = { bg: '#312e2b', ink: '#f4f2ec', mut: '#c3c2c1', caseBg: '#191816', glass: '#c5cbb0', seg: '#1c1e16', lose: '#5c130b', red: '#fa412d', lt: '#ebecd0', dk: '#739552' };
-const DISPLAY = '"Archivo Variable", "Arial Narrow", sans-serif';
-const BODY = '"Atkinson Hyperlegible Next Variable", system-ui, sans-serif';
+export const C = { bg: '#312e2b', ink: '#f4f2ec', mut: '#c3c2c1', caseBg: '#191816', glass: '#c5cbb0', seg: '#1c1e16', lose: '#5c130b', red: '#fa412d', lt: '#ebecd0', dk: '#739552' };
+export const DISPLAY = '"Archivo Variable", "Arial Narrow", sans-serif';
+export const BODY = '"Atkinson Hyperlegible Next Variable", system-ui, sans-serif';
 
-function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
+export function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
   const lines: string[] = [];
   let line = '';
   for (const word of text.split(' ')) {
@@ -71,11 +73,20 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string
   return lines;
 }
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, fill: string) {
+export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, fill: string) {
   ctx.fillStyle = fill;
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, r);
   ctx.fill();
+}
+
+/** The app's mark: a 2×2 board corner and the name, top-left at (x, y). */
+export function drawMark(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  ctx.fillStyle = C.lt; ctx.fillRect(x, y, 18, 18); ctx.fillRect(x + 18, y + 18, 18, 18);
+  ctx.fillStyle = C.dk; ctx.fillRect(x + 18, y, 18, 18); ctx.fillRect(x, y + 18, 18, 18);
+  ctx.fillStyle = C.ink;
+  ctx.font = `800 26px ${DISPLAY}`;
+  ctx.fillText('Chess Coach', x + 52, y + 27);
 }
 
 /** The card as a PNG. Waits for the report's fonts so the image matches the page. */
@@ -91,13 +102,7 @@ export async function drawCard(l: CardLines, host: string): Promise<Blob> {
   ctx.fillStyle = C.bg;
   ctx.fillRect(0, 0, W, H);
 
-  // mark: the app icon's board corner with the flag, and the name
-  const mx = 64, my = 56;
-  ctx.fillStyle = C.lt; ctx.fillRect(mx, my, 18, 18); ctx.fillRect(mx + 18, my + 18, 18, 18);
-  ctx.fillStyle = C.dk; ctx.fillRect(mx + 18, my, 18, 18); ctx.fillRect(mx, my + 18, 18, 18);
-  ctx.fillStyle = C.ink;
-  ctx.font = `800 26px ${DISPLAY}`;
-  ctx.fillText('Chess Coach', mx + 52, my + 27);
+  drawMark(ctx, 64, 56);
 
   // headline, left, in the report's wide display cut where the canvas supports font-stretch
   const textW = l.big ? 560 : 1000;
@@ -156,15 +161,20 @@ export async function drawCard(l: CardLines, host: string): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not draw the card'))), 'image/png'));
 }
 
-/**
- * Share with the system sheet when the browser can share files (phones); otherwise download the image and
- * copy the link. Returns a sentence saying what happened, for a toast.
- */
+/** The report's card, with a link that opens this player's report. */
 export async function shareReport(l: CardLines, site: Source, name: string): Promise<string> {
   const url = shareUrl(location.origin, site, name);
   const blob = await drawCard(l, location.host);
-  const file = new File([blob], `chess-coach-${name}.png`, { type: 'image/png' });
-  const data = { files: [file], title: 'My Chess Coach report', text: l.headline, url };
+  return shareImage(blob, `chess-coach-${name}.png`, { title: 'My Chess Coach report', text: l.headline, url }, 'your report');
+}
+
+/**
+ * Share an image with the system sheet when the browser can share files (phones); otherwise download it and copy
+ * the link. Returns a sentence saying what happened, for a toast ('' when the person cancelled).
+ */
+export async function shareImage(blob: Blob, filename: string, d: { title: string; text: string; url: string }, what: string): Promise<string> {
+  const file = new File([blob], filename, { type: 'image/png' });
+  const data = { files: [file], ...d };
   if (navigator.canShare?.(data)) {
     try {
       await navigator.share(data);
@@ -180,9 +190,9 @@ export async function shareReport(l: CardLines, site: Source, name: string): Pro
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
   try {
-    await navigator.clipboard.writeText(url);
-    return 'Card image downloaded, and the link to your report is copied.';
+    await navigator.clipboard.writeText(d.url);
+    return `Image downloaded, and the link to ${what} is copied.`;
   } catch {
-    return `Card image downloaded. Link to your report: ${url}`;
+    return `Image downloaded. Link to ${what}: ${d.url}`;
   }
 }

@@ -194,3 +194,28 @@ test('runs under the production security policy (vercel.json) with no violations
   await expect(page.locator('.drill .play-board [data-square]').first()).toBeVisible({ timeout: 30_000 });
   expect(violations).toEqual([]);
 });
+
+test('year in chess: a banner on the report, swipeable cards, and a link that opens them', async ({ page }) => {
+  // twelve 2026 games (each sample game twice, under a second id), seen in Wrapped season
+  const twice = GAMES.trim().split('\n').flatMap((l) => [l, l.replace(/^\{"id":"([^"]+)"/, '{"id":"$1x"')]).join('\n');
+  await page.route('https://lichess.org/api/games/user/**', (r) =>
+    r.fulfill({ status: 200, contentType: 'application/x-ndjson', body: twice }));
+  await page.clock.setFixedTime(new Date(2026, 11, 28, 12));
+  await openPlayer(page);
+
+  await page.locator('.wr-go').click();
+  await expect(page).toHaveURL(/#wrapped$/);
+  const first = page.locator('.wcard').first();
+  await expect(first).toContainText('Your 2026 in chess');
+  await expect(first.locator('.wc-big')).toHaveText('12');
+  await expect(page.locator('#wr-prev')).toBeDisabled();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#wr-count')).toHaveText(/Card 2 of \d+/);
+  await expect(page.locator('#wr-prev')).toBeEnabled();
+  await expect(page.locator('a.tab[aria-current="page"]')).toHaveCount(0);
+
+  // a shared link opens that player's year
+  await page.goto('/#p/lichess/EricRosen/wrapped');
+  await expect(page).toHaveURL(/#wrapped$/);
+  await expect(page.locator('.wcard').first()).toBeVisible({ timeout: 30_000 });
+});

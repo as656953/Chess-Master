@@ -14,6 +14,11 @@ describe('share links', () => {
   it('builds the link from the page origin', () => {
     expect(shareUrl('https://coach.example', 'lichess', 'EricRosen')).toBe('https://coach.example/#p/lichess/EricRosen');
   });
+  it('links to a player’s year in chess', () => {
+    expect(shareUrl('https://coach.example', 'chesscom', 'bob', true)).toBe('https://coach.example/#p/chesscom/bob/wrapped');
+    expect(parseShareHash('#p/chesscom/bob/wrapped')).toEqual({ site: 'chesscom', name: 'bob', wrapped: true });
+    expect(parseShareHash('#p/chesscom/bob/report')).toBeNull();
+  });
 });
 
 describe('share card text', () => {
