@@ -166,3 +166,7 @@
 .fp-note p svg { color: var(--watch); vertical-align: -1px; }
 .fp-note .row { align-items: center; gap: 8px 18px; margin-top: 6px; }
 .fp-note .link { display: inline-flex; align-items: center; min-height: 44px; }
+/* a link styled as the secondary button */
+.btn.ghost, .btn.ghost:visited { min-height: 44px; padding: 0 18px; font-size: 16px; background: var(--panel-2); color: var(--ink); box-shadow: 0 3px 0 var(--sunk); }
+.btn.ghost:hover, .btn.ghost:visited:hover { background: #4a4744; color: var(--ink); }
+.btn.ghost:active { box-shadow: 0 1px 0 var(--sunk); }

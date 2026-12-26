@@ -22,6 +22,7 @@ export function siteHeader(): string {
 }
 
 const ICONS = {
+  today: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   report: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   games: '<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 12h16M12 4v16"/>',
   train: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
@@ -42,6 +43,7 @@ export function playerMenu(name: string, meta: string): string {
       <p class="pm-meta small mut">${meta}</p>
       <button type="button" class="pm-item" id="refresh">Refresh games</button>
       <button type="button" class="pm-item" id="restart">Switch player</button>
+      <a class="pm-item" href="#scout">Scout an opponent</a>
       <button type="button" class="pm-item" id="settings-btn" aria-expanded="false" aria-controls="settings-pop">Board settings</button>
       <button type="button" class="pm-item pm-keys" data-keys>Keyboard shortcuts</button>
       ${ACCOUNTS ? '<a class="pm-item" href="#account" id="acct-btn">Sign in</a><a class="pm-item" href="#pricing">Pricing</a>' : ''}
@@ -76,6 +78,7 @@ export function fillFooter(): void {
   if (!wrap) return;
   wrap.innerHTML = [
     '<a href="#about">How it works &amp; FAQ</a>',
+    '<a href="/learn/">Guides</a>',
     ACCOUNTS ? '<a href="#pricing">Pricing</a>' : '',
     `<a href="mailto:${esc(LEGAL.supportEmail)}">Contact</a>`,
     '<a href="#privacy">Privacy</a>',
@@ -89,7 +92,7 @@ export function fillFooter(): void {
  * in chess. Pages, account pages and shared links are recognised before this is asked.
  */
 export function isAppRoute(hash: string): boolean {
-  return /^#?$/.test(hash) || /^#(report|train|games)(?:[/?]|$)/.test(hash) || hash === '#wrapped';
+  return /^#?$/.test(hash) || /^#(report|train|games)(?:[/?]|$)/.test(hash) || hash === '#wrapped' || hash === '#today';
 }
 
 export function notFoundPage(hasPlayer: boolean): string {
@@ -105,6 +108,7 @@ export function notFoundPage(hasPlayer: boolean): string {
 // ---------------------------------------------------------------- keyboard shortcuts
 
 const GLOBAL_KEYS: [string, string][] = [
+  ['<kbd>g</kbd> <kbd>d</kbd>', 'Go to Today'],
   ['<kbd>g</kbd> <kbd>r</kbd>', 'Go to Report'],
   ['<kbd>g</kbd> <kbd>g</kbd>', 'Go to Games'],
   ['<kbd>g</kbd> <kbd>t</kbd>', 'Go to Train'],
@@ -145,7 +149,7 @@ export function openShortcuts(): void {
 
 /** Where a two-key "g" sequence goes; null for any other second key. */
 export function goTarget(key: string): string | null {
-  return key === 'r' ? '#report' : key === 'g' ? '#games' : key === 't' ? '#train' : null;
+  return key === 'd' ? '#today' : key === 'r' ? '#report' : key === 'g' ? '#games' : key === 't' ? '#train' : null;
 }
 
 const SEQ_MS = 1200;

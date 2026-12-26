@@ -378,3 +378,62 @@ test('tour: three tips on the first report, then never again', async ({ page }) 
   await expect(page.locator('.poster h1')).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('.tour')).toHaveCount(0);
 });
+
+test('today: a returning visit opens on Today, with the session, the last game and the streak', async ({ page, context }) => {
+  await openPlayer(page);
+  // a reload in the same tab stays on the report
+  await page.reload();
+  await expect(page.locator('.poster h1')).toBeVisible({ timeout: 30_000 });
+  // a new tab is a new visit
+  const next = await context.newPage();
+  await mockSites(next);
+  await next.addInitScript(() => localStorage.setItem('cc:tour', 'done'));
+  await next.goto('/');
+  await expect(next).toHaveURL(/#today$/, { timeout: 30_000 });
+  await expect(next.locator('a.tab[href="#today"]')).toHaveAttribute('aria-current', 'page');
+  await expect(next.locator('h1')).toHaveText('Today');
+  await expect(next.locator('.momentum')).toBeVisible();
+  await expect(next.getByText('Since your last visit')).toBeVisible();
+  await expect(next.locator('#today-go')).toBeVisible();
+  // one tap into the last game counts toward the streak
+  await next.getByRole('link', { name: 'Step through it' }).click();
+  await expect(next.locator('.vw-title')).toBeVisible({ timeout: 30_000 });
+  await next.locator('a.tab[href="#today"]').click();
+  await expect(next.locator('.streak').first()).toContainText('1');
+  await next.close();
+});
+
+test('scout: an opponent’s openings, losses and clock from their public games', async ({ page }) => {
+  // twelve games: each fixture game twice, under new ids and later times
+  const twelve = GAMES.trim().split('\n').flatMap((l, i) => [l, l.replace(/"id":"(\w+)"/, `"id":"$1x${i}"`).replace(/"lastMoveAt":(\d+)/, (_, t) => `"lastMoveAt":${Number(t) + 86_400_000}`)]).join('\n');
+  await page.route('https://lichess.org/api/games/user/**', (r) => r.fulfill({ status: 200, contentType: 'application/x-ndjson', body: twelve }));
+  await page.goto('/#scout');
+  await expect(page.locator('h1')).toHaveText('Scout an opponent');
+  await page.locator('.scout-form .site').getByText('Lichess').click();
+  await page.fill('#scout-name', `https://lichess.org/@/${PLAYER}`);
+  await page.getByRole('button', { name: 'Scout them' }).click();
+  await expect(page.locator('#scout-out h2')).toHaveText(`${PLAYER} on Lichess`, { timeout: 30_000 });
+  await expect(page.getByText('How to prepare')).toBeVisible();
+  await expect(page.locator('.scout-tips li').first()).toBeVisible();
+  // the free build has no Pro, so no meter and no upsell
+  await expect(page.locator('#scout-upsell')).toHaveCount(0);
+});
+
+test('growth: challenge a friend copies an invitation to the start page', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.addInitScript(() => { Object.defineProperty(navigator, 'share', { value: undefined }); });
+  await openPlayer(page);
+  await page.locator('#challenge').click();
+  await expect(page.locator('#toast')).toContainText('Challenge copied');
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  expect(text).toMatch(/^My biggest chess leak: “.+”\. Find yours, free, from your own games: http:\/\/localhost:\d+\/$/);
+});
+
+test('guides: static pages a search engine can read, each leading into the app', async ({ page }) => {
+  await page.goto('/learn/');
+  await expect(page.locator('h1')).toHaveText('Chess Coach guides');
+  await page.getByRole('link', { name: 'Why you keep losing on time, and how to stop' }).click();
+  await expect(page.locator('h1')).toHaveText('Why you keep losing on time, and how to stop');
+  await page.getByRole('link', { name: 'See my clock habits' }).click();
+  await expect(page.locator('#username')).toBeVisible();
+});

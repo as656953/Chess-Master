@@ -9,7 +9,7 @@ import { esc } from '../report/format';
 import { boardHtml } from '../report/board';
 import { pickHabits } from '../report/habits';
 import { buildMistakeDeck } from './deck';
-import { addToday, dueCards, loadTrain, saveTrain, streak, todayDone, todayKey, weakThemes, DAILY_GOAL, type TrainState } from './state';
+import { addToday, dueCards, loadTrain, saveTrain, streakInfo, todaysCards, todayDone, todayKey, weakThemes, DAILY_GOAL, type TrainState } from './state';
 import { play as playSound } from './sound';
 import { loadThemePool, loadOpeningPuzzles, pickPuzzles, puzzleSide, type Puzzle } from './puzzles';
 import { renderOpenings, renderOpeningStudy, openingTagForFamily } from './openings-view';
@@ -26,6 +26,7 @@ import { coachNoticed } from './coach';
 import { runPause } from './pause-view';
 import { fastFor } from '../stats/think';
 import { isClockTimed } from '../report/timecontrol';
+import { track } from '../observe';
 
 export { THEME_LABEL };
 
@@ -59,7 +60,7 @@ function tcDeck(ctx: TrainCtx, state: TrainState): TrainCard[] {
   return deckForTc(state.deck, ctx.h.mainTimeClass, ctx.games);
 }
 
-function mainRating(h: History): number {
+export function mainRating(h: History): number {
   const r = h.monthly.map((m) => m.ratings[h.mainTimeClass]).filter((x): x is number => !!x);
   return r.at(-1) ?? 1200;
 }
@@ -92,10 +93,11 @@ export async function renderTrain(ctx: TrainCtx, route: TrainRoute | null = null
   await recordProgress(ctx, state);
   if (!alive(ctx, token)) return;
   const deck = tcDeck(ctx, state);
-  const due = dueCards(deck);
+  const allDue = dueCards(deck);
+  const { today: due, waiting } = todaysCards(allDue);
   const elsewhere = state.deck.length - deck.length;
   const weights = puzzleWeights(state, ctx);
-  const days = streak(state.days);
+  const { n: days, frozen } = streakInfo(state.days);
   const deckReady = deck.some((c) => c.kind === 'mistake' || c.kind === 'punish');
   const canBuild = !!ctx.review?.candidates?.length;
   const convs = ctx.review?.conversions ?? [];
@@ -113,7 +115,7 @@ export async function renderTrain(ctx: TrainCtx, route: TrainRoute | null = null
         <div class="row"><button type="button" id="start-daily" ${deckReady || !canBuild ? '' : 'disabled'}>${trainedToday ? 'Do another session' : 'Start today’s session'}</button></div>
       </div>
       <div class="momentum">
-        <div class="streak" aria-label="Training streak: ${days} day${days === 1 ? '' : 's'}">${FLAME}<b>${days}</b><span>${days ? `day${days === 1 ? '' : 's'} in a row` : 'start your streak'}</span></div>
+        <div class="streak" aria-label="Training streak: ${days} day${days === 1 ? '' : 's'}">${FLAME}<b>${days}</b><span>${days ? `day${days === 1 ? '' : 's'} in a row${frozen.length ? ' · freeze used' : ''}` : 'start your streak'}</span></div>
         <div class="streak goal" aria-label="Today: ${todayDone(state.today)} of ${DAILY_GOAL} positions">${goalRing(todayDone(state.today))}<b>${Math.min(todayDone(state.today), DAILY_GOAL)}/${DAILY_GOAL}</b><span>${todayDone(state.today) >= DAILY_GOAL ? 'goal reached' : 'today’s goal'}</span></div>
       </div>
     </div>
@@ -125,7 +127,7 @@ export async function renderTrain(ctx: TrainCtx, route: TrainRoute | null = null
       <article class="block">
         <h3>Your mistakes</h3>
         <p>${deckReady
-          ? `${due.length} card${due.length === 1 ? '' : 's'} due · ${deck.length} in your ${esc(ctx.h.mainTimeClass)} deck${elsewhere ? ` (${elsewhere} more in your other time controls)` : ''}. Positions from your games where you went wrong, re-checked by the engine.`
+          ? `${due.length} card${due.length === 1 ? '' : 's'} due today${waiting ? ` (${waiting} more spread over the next days)` : ''} · ${deck.length} in your ${esc(ctx.h.mainTimeClass)} deck${elsewhere ? ` (${elsewhere} more in your other time controls)` : ''}. Positions from your games where you went wrong, re-checked by the engine.`
           : canBuild ? 'Building your deck from the mistakes in your last 50 games…' : 'Your deck appears when the deep review on the Report tab finishes.'}</p>
         <div id="deck-progress" class="progress" ${deckReady || !canBuild ? 'hidden' : ''}><div class="track"><i style="width:2%"></i></div><p class="small mut">Checking positions with Stockfish…</p></div>
         <div class="row"><button type="button" class="ghost" id="start-cards" ${due.length ? '' : 'disabled'}>${due.length ? `Review ${Math.min(due.length, CARDS_PER_SESSION)} cards` : deckReady ? 'All caught up' : 'Not ready yet'}</button></div>
@@ -207,6 +209,7 @@ export async function renderTrain(ctx: TrainCtx, route: TrainRoute | null = null
   // A deep link from the report. Anything that can't start (no due cards, no data yet) leaves Home on screen.
   if (route) {
     switch (route.kind) {
+      case 'daily': if (deckReady || !canBuild) void daily(ctx, state, weights); break;
       case 'speed': void speedRound(ctx, state, weights); break;
       case 'pause': void pauseSession(ctx, state); break;
       case 'cards': if (due.length) void cardsSession(ctx, state, due.slice(0, CARDS_PER_SESSION)); break;
@@ -293,13 +296,14 @@ interface Score { right: number; total: number }
 
 /** Session summary: the score as a ring, the streak, today's goal. Sounds a short chime once. */
 async function finish(ctx: TrainCtx, state: TrainState, title: string, lines: string[], score?: Score) {
+  track('session_completed');
   if (!state.days.includes(todayKey())) state.days.push(todayKey());
   if (score) state.today = addToday(state.today, score.total);
   await saveTrain(ctx.site, ctx.name, state);
   if (!ctx.isCurrent()) return;
   claimView(ctx);
   setFocus(ctx, false);
-  const days = streak(state.days);
+  const days = streakInfo(state.days).n;
   const done = todayDone(state.today);
   ctx.root.innerHTML = `<section class="band"><div class="wrap narrow done">
     <div class="done-top">
@@ -316,7 +320,7 @@ async function finish(ctx: TrainCtx, state: TrainState, title: string, lines: st
   void refreshDueBadge(ctx.site, ctx.name, state);
 }
 
-const FLAME = '<svg class="flame" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 4 5 5.5 5 11a5 5 0 0 1-10 0c0-2.5 1.2-4 2.4-5.2.3 1.6 1 2.6 2 3.2C11 8 11.5 5 12 2z" fill="currentColor"/></svg>';
+export const FLAME = '<svg class="flame" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 4 5 5.5 5 11a5 5 0 0 1-10 0c0-2.5 1.2-4 2.4-5.2.3 1.6 1 2.6 2 3.2C11 8 11.5 5 12 2z" fill="currentColor"/></svg>';
 
 /** The session score as a ring: green arc for the share right, the fraction in the middle. */
 function scoreRing(right: number, total: number): string {
@@ -337,7 +341,7 @@ export function goalRing(done: number): string {
 /** The number of cards due, on the Train tab, wherever the header is. */
 export async function refreshDueBadge(site: Source, name: string, known?: TrainState): Promise<void> {
   const state = known ?? await loadTrain(site, name, 1200);
-  const n = dueCards(state.deck).length;
+  const n = todaysCards(dueCards(state.deck)).today.length;
   document.querySelectorAll<HTMLElement>('.tab-due').forEach((b) => {
     b.textContent = n > 99 ? '99+' : String(n);
     b.hidden = n === 0;
@@ -411,6 +415,7 @@ async function openingPuzzles(ctx: TrainCtx, state: TrainState, tag: string, nam
 
 /** Today's session: due cards, then puzzles on the same themes. */
 async function daily(ctx: TrainCtx, state: TrainState, weights: { theme: string; weight: number }[]) {
+  track('train_started', { kind: 'daily' });
   const cards = dueCards(tcDeck(ctx, state)).slice(0, DAILY.cards);
   const lines: string[] = [];
   const score = { right: 0, total: 0 };

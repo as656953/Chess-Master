@@ -78,3 +78,16 @@ export function initObservability(): void {
   if (PLAUSIBLE) startAnalytics(PLAUSIBLE);
   if (DSN) void startErrors(DSN).catch((e) => console.warn('Error reporting could not start', e));
 }
+
+/** The funnel events we count. A fixed list, and props never carry a username, game id or anything personal. */
+export type FunnelEvent = 'report_viewed' | 'today_viewed' | 'train_started' | 'session_completed' | 'pricing_viewed'
+  | 'checkout_started' | 'pro_activated' | 'explain_more' | 'explain_limit' | 'scout_opened' | 'upsell_clicked';
+
+export function track(event: FunnelEvent, props?: Record<string, string | number | boolean>): void {
+  if (!PLAUSIBLE) return;
+  try {
+    (window as unknown as PlausibleWindow).plausible?.(event, props ? { props } : undefined);
+  } catch (e) {
+    console.warn('Analytics event dropped', e);
+  }
+}

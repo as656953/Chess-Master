@@ -196,3 +196,27 @@ export async function shareImage(blob: Blob, filename: string, d: { title: strin
     return `Image downloaded. Link to ${what}: ${d.url}`;
   }
 }
+
+/** The challenge text: your leak, and an invitation to find theirs. Links to the start page, not to your report. */
+export function challengeText(headline: string): string {
+  return `My biggest chess leak: “${headline.replace(/[.!]$/, '')}”. Find yours, free, from your own games:`;
+}
+
+/** "Challenge a friend": the system share sheet with text and the start page, else copy both. */
+export async function shareChallenge(headline: string): Promise<string> {
+  const d = { title: 'Find your chess habits', text: challengeText(headline), url: `${location.origin}/` };
+  if (navigator.share) {
+    try {
+      await navigator.share(d);
+      return 'Shared.';
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return '';
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(`${d.text} ${d.url}`);
+    return 'Challenge copied. Paste it to a friend.';
+  } catch {
+    return `Send this to a friend: ${d.url}`;
+  }
+}

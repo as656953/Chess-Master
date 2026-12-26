@@ -449,7 +449,7 @@ button.ghost kbd { background: rgba(255, 255, 255, .12); }
 /* phones: the tabs become a bottom bar, under the thumb; the header keeps only the brand and the menu */
 @media (max-width: 640px) {
   .topbar { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "brand menu"; }
-  .topbar .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); border: 0; border-top: 1px solid var(--line); border-radius: 0; background: var(--panel); }
+  .topbar .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 0; padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); border: 0; border-top: 1px solid var(--line); border-radius: 0; background: var(--panel); }
   .topbar .tab { position: relative; flex-direction: column; justify-content: center; gap: 3px; min-height: 56px; padding: 0 4px; border-radius: 8px; font-size: 13px; color: var(--mut); }
   .topbar .tab:visited { color: var(--mut); }
   .topbar .tab[aria-current="page"], .topbar .tab[aria-current="page"]:visited { background: none; color: var(--acc-hi); }
@@ -513,3 +513,24 @@ button.ghost kbd { background: rgba(255, 255, 255, .12); }
 .tour-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .tour-actions button:not(.link) { min-height: 44px; }
 .tour-on { outline: 3px solid var(--ink); outline-offset: 4px; border-radius: 4px; }
+
+/* Today */
+.today-note { margin: 0 0 22px; max-width: 70ch; }
+.today-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 20px; }
+.today-grid .block p { margin: 0 0 8px; }
+.spark-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 16px; }
+.spark-card p { margin: 0; }
+.spark-n { font: 700 26px/1.2 var(--f-mono); margin: 4px 0 8px !important; font-variant-numeric: tabular-nums; }
+.spark-n .small { font-family: var(--f-body); font-weight: 600; }
+.spark { width: 100%; height: 32px; color: var(--mut); display: block; }
+
+/* Scout an opponent */
+.scout-form { margin: 18px 0 26px; }
+.scout-form .go { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0 8px; }
+.scout-form .go input { flex: 1 1 240px; min-height: 48px; }
+.scout .block { margin: 0 0 16px; }
+.scout-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; }
+.scout-tips { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
+.scout-t { width: 100%; border-collapse: collapse; font-size: 15px; }
+.scout-t th, .scout-t td { text-align: left; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); }
+.scout-t .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }

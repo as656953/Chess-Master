@@ -120,3 +120,41 @@ export function streak(days: readonly string[], now = new Date()): number {
   while (set.has(todayKey(d))) { n++; d.setDate(d.getDate() - 1); }
   return n;
 }
+
+/**
+ * The streak with one "freeze" a week: a single missed day is bridged when the day before it was trained and no
+ * other freeze was used in the 7 days after it. Frozen days keep the streak alive but don't add to it.
+ */
+export function streakInfo(days: readonly string[], now = new Date()): { n: number; frozen: string[] } {
+  const set = new Set(days);
+  const d = new Date(now);
+  if (!set.has(todayKey(d))) d.setDate(d.getDate() - 1);
+  let n = 0;
+  const frozen: string[] = [];
+  let sinceFreeze = Infinity;
+  for (;;) {
+    if (set.has(todayKey(d))) { n++; sinceFreeze++; d.setDate(d.getDate() - 1); continue; }
+    const before = new Date(d);
+    before.setDate(before.getDate() - 1);
+    if (!set.has(todayKey(before)) || sinceFreeze < 7) break;
+    frozen.push(todayKey(d));
+    sinceFreeze = 0;
+    d.setDate(d.getDate() - 1);
+  }
+  return { n, frozen };
+}
+
+/** Cards a day, at most: after missed days the backlog spreads over the next days instead of landing at once. */
+export const DAILY_CARD_CAP = 20;
+
+export function todaysCards<T>(due: readonly T[], cap = DAILY_CARD_CAP): { today: T[]; waiting: number } {
+  return { today: due.slice(0, cap), waiting: Math.max(0, due.length - cap) };
+}
+
+/** A game reviewed in the viewer counts toward the streak, like a training session. */
+export async function markActiveDay(site: Source, name: string, startRating: number, day = todayKey()): Promise<void> {
+  const s = await loadTrain(site, name, startRating);
+  if (s.days.includes(day)) return;
+  s.days = [...s.days, day];
+  await saveTrain(site, name, s);
+}

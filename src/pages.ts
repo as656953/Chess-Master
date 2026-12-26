@@ -86,6 +86,7 @@ function terms(): string {
   const pro = ACCOUNTS ? `<h2>Pro subscription</h2>
     <p>Pro costs the price shown on the <a href="#pricing">Pricing</a> page, billed monthly or yearly in US dollars through Stripe, and renews automatically until you cancel. Cancel any time from your account page: Pro stays on until the end of the period you paid for, and you won’t be charged again.</p>
     <h2>Refunds</h2>
+    <p>Your first Pro subscription starts with a 7-day free trial. You’re charged when the trial ends unless you cancel before then, from your account page. One trial per person.</p>
     <p>If Pro isn’t for you, email ${supportLink()} within ${LEGAL.refundDays} days of your first Pro payment for a full refund. After that, payments are not refunded, but you can cancel at any time to stop the next renewal. If we ever end Pro, we’ll refund the unused part of your current period.</p>
     <h2>Your account</h2>
     <p>Keep access to your email account secure: anyone who can open it can sign in as you. You can delete your synced progress from your account page, or email us to delete your account.</p>` : '';

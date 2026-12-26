@@ -28,7 +28,7 @@ import { initObservability } from './observe';
 import { ACCOUNTS, currentAccount, initAccounts, onAccount } from './account/session';
 import { installSync } from './account/sync';
 import { accountPageFor, renderAccountPage, type AccountPage } from './account/views';
-import { cardLines, parseShareHash, shareReport } from './report/share';
+import { cardLines, parseShareHash, shareChallenge, shareReport } from './report/share';
 import { pickHabits, headline } from './report/habits';
 import { leaveWrapped, renderWrapped, wrappedBanner } from './wrapped/view';
 import { buildWrapped, wrappedSeason } from './wrapped/stats';
@@ -41,6 +41,13 @@ import { bindPlayerMenu, fillFooter, installShortcuts, isAppRoute, notFoundPage,
 import { renderLanding } from './landing';
 import { endTour, maybeTour } from './tour/tour';
 import { DEMO_NAME, DEMO_SITE, demoBanner, inDemoSession, isDemo, loadDemo, setDemoSession } from './demo/demo';
+import { renderToday } from './today/view';
+import { renderScout } from './scout/view';
+import { bindUpsell } from './account/upsell';
+import { track } from './observe';
+import { readVisit, touchVisit } from './today/visit';
+import { markActiveDay } from './train/state';
+import { mainRating } from './train/view';
 
 const app = document.getElementById('app') as HTMLElement;
 let engine: UciEngine | null = null;
@@ -65,6 +72,19 @@ function showPage(id: PageId) {
   window.scrollTo({ top: 0 });
   app.querySelector('[data-back]')?.addEventListener('click', (e) => {
     e.preventDefault();
+    if (current) { history_replace('report'); show(current.site, current.name, current.games); } else landing();
+  });
+}
+
+/** Scout an opponent, over whatever was on screen; "Back" returns to it. */
+function showScout() {
+  leaveTrain();
+  leaveViewer();
+  leaveWrapped();
+  gamesShown = '';
+  app.innerHTML = `${siteHeader()}<main id="scout-root"></main>`;
+  window.scrollTo({ top: 0 });
+  renderScout(document.getElementById('scout-root') as HTMLElement, current?.site ?? readPrefs().site, () => {
     if (current) { history_replace('report'); show(current.site, current.name, current.games); } else landing();
   });
 }
@@ -105,10 +125,11 @@ window.addEventListener('hashchange', () => {
     return;
   }
   if (location.hash === '#demo') { void startDemo(); return; }
+  if (location.hash === '#scout') { showScout(); return; }
   if (!isAppRoute(location.hash)) { notFound(); return; }
   if (current) { show(current.site, current.name, current.games); return; }
   // no player on screen yet (the app was opened on Account, About…): a report/train/games link resumes the last one
-  if (/^#(report|train|games|wrapped)/.test(location.hash)) void boot();
+  if (/^#(report|train|games|wrapped|today)/.test(location.hash)) void boot();
   else landing();
 });
 
@@ -230,6 +251,10 @@ async function start(site: Source, name: string, refresh: boolean) {
     return;
   }
   void rememberPlayer(site, name, loaded);
+  const seen = await touchVisit(site, name).catch((e) => { console.warn('Visit time unavailable', e); return null; });
+  if (id !== runId) return;
+  // a new visit by a returning player opens on Today; a first visit (and a reload) opens on the report
+  if (seen?.returning && (location.hash === '' || location.hash === '#')) history_replace('today');
   const shown = show(site, name, loaded.games);
   void fairPlayCheck(id, site, name, loaded.games, false);
   await shown;
@@ -346,6 +371,29 @@ function show(site: Source, name: string, games: Game[]): Promise<void> | undefi
   const sameView = samePlayer && onTrain;
   current = { site, name, games, reviews: samePlayer && current ? current.reviews : new Map(), flagged: samePlayer && current ? current.flagged : new Set() };
   const id = runId;
+  if (location.hash === '#today') {
+    const all = history(games);
+    const mainTc = all.mainTimeClass;
+    shownTc = null;
+    wantedTc = mainTc;
+    const main = current.reviews.get(mainTc);
+    const pending = main?.games === games.length ? undefined : ensureReview(id, site, name, games, mainTc, mainTc);
+    leaveTrain();
+    leaveViewer();
+    leaveWrapped();
+    gamesShown = '';
+    app.innerHTML = `<main>${header({ site, name, h: all }, 'today')}<div id="today-root"></div></main>`;
+    bindHeader(site, name);
+    window.scrollTo({ top: 0 });
+    if (!samePlayer || !document.getElementById('today-root')) track('today_viewed');
+    void readVisit(site, name).then((visit) => renderToday({
+      site, name, h: all, games, visit,
+      review: current?.name === name ? current.reviews.get(mainTc)?.review ?? null : null,
+      root: document.getElementById('today-root') as HTMLElement,
+      isCurrent: () => id === runId && location.hash === '#today' && current?.name === name,
+    })).catch((e) => console.error('Today screen failed', e));
+    return pending;
+  }
   if (location.hash === '#wrapped') {
     const all = history(games);
     const mainTc = all.mainTimeClass;
@@ -389,7 +437,10 @@ function show(site: Source, name: string, games: Game[]): Promise<void> | undefi
       flagged: () => (current?.name === name ? current.flagged : new Set<string>()),
     };
     const game = gamesRoute.view === 'game' ? games.find((g) => g.id === gamesRoute.id) : undefined;
-    if (game && gamesRoute.view === 'game') void renderViewer(gctx, game, gamesRoute.ply, () => { location.hash = '#games'; });
+    if (game && gamesRoute.view === 'game') {
+      void renderViewer(gctx, game, gamesRoute.ply, () => { location.hash = '#games'; });
+      void markActiveDay(site, name, mainRating(all)).catch((e) => console.warn('Streak day not saved', e));
+    }
     else void renderGames(gctx);
     return pending;
   }
@@ -439,6 +490,8 @@ function show(site: Source, name: string, games: Game[]): Promise<void> | undefi
   bindJumps();
   bindShare(site, name, view.h, view.review);
   bindFairPlay(site, name);
+  bindUpsell();
+  if (!samePlayer) track('report_viewed');
   revealTc();
   void fillCompare(() => id === runId, site, name, games, v.tc, current.reviews);
   maybeTour();
@@ -447,6 +500,10 @@ function show(site: Source, name: string, games: Game[]): Promise<void> | undefi
 
 /** The report's Share button: a card image in the report's look, plus a link that opens this report. */
 function bindShare(site: Source, name: string, h: ReturnType<typeof history>, review: Review | null) {
+  document.getElementById('challenge')?.addEventListener('click', async () => {
+    const msg = await shareChallenge(headline(pickHabits(h, review?.patterns ?? null, 3, review?.think ?? null)));
+    if (msg) toast(msg);
+  });
   const btn = document.getElementById('share') as HTMLButtonElement | null;
   btn?.addEventListener('click', async () => {
     const tt = h.timeTrouble[h.mainTimeClass];
@@ -554,6 +611,7 @@ function bindHeader(site: Source, name: string) {
 function markDemo() {
   document.getElementById('refresh')?.remove();
   document.getElementById('share')?.remove();
+  document.getElementById('challenge')?.remove();
   document.querySelector('header.top')?.insertAdjacentHTML('afterend', demoBanner());
   document.getElementById('demo-own')?.addEventListener('click', () => { setPicking(true); landing(); });
 }
@@ -608,11 +666,12 @@ async function boot() {
     return;
   }
   if (location.hash === '#demo') { void startDemo(); return; }
+  if (location.hash === '#scout') { showScout(); return; }
   if (!isAppRoute(location.hash)) { notFound(); return; }
   // reloaded (or came back from About) while looking at the example report
   if (location.hash && inDemoSession()) { void startDemo(); return; }
   const last = readPrefs();
-  if ((hashTab(location.hash) === '#report' || location.hash === '#wrapped' || location.hash.startsWith('#train') || location.hash.startsWith('#games')) && validName(last.name)) {
+  if ((hashTab(location.hash) === '#report' || location.hash === '#wrapped' || location.hash === '#today' || location.hash.startsWith('#train') || location.hash.startsWith('#games')) && validName(last.name)) {
     void start(last.site, last.name, false);
     return;
   }

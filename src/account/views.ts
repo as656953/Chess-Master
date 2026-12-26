@@ -1,4 +1,5 @@
 /** Account (#account) and Pricing (#pricing) screens. Shown only when accounts are configured. */
+import { track } from '../observe';
 import { esc } from '../report/format';
 import { FREE_LIMITS, PRO_LIMITS } from './plan';
 import { callFunction, currentAccount, onAccount, refreshEntitlement, sendMagicLink, signOut, supabase, type Account } from './session';
@@ -6,7 +7,8 @@ import { onSyncStatus, type SyncStatus } from './sync';
 import { LEGAL, supportLink } from '../legal';
 import { siteHeader } from '../shell';
 
-export const PRICE = { month: 5, year: 40 } as const;
+export const PRICE = { month: 6, year: 48 } as const;
+export const TRIAL_DAYS = 7;
 const yearlySaving = Math.round((1 - PRICE.year / (PRICE.month * 12)) * 100);
 
 export type AccountPage = 'account' | 'pricing';
@@ -71,7 +73,7 @@ function pricingHtml(a: Account): string {
     `<tr><th scope="row">${t}</th><td>${typeof free === 'string' ? free : free ? '✓' : '<span class="mut">–</span>'}</td><td>${typeof pro === 'string' ? pro : pro ? '✓' : ''}</td></tr>`;
   return `<section class="band"><div class="wrap page pricing">${back}
     <h1>Chess Coach Pro</h1>
-    <p class="lead">Everything in the free app, deeper, and on all your devices.</p>
+    <p class="lead">A coach who explains your mistakes in plain words, scouting reports on your opponents, and a deeper review. ${TRIAL_DAYS} days free, then billed yearly or monthly.</p>
     <fieldset class="seg" id="interval"><legend class="sr">Billing</legend>
       <label class="seg-opt"><input type="radio" name="interval" value="year" checked><span>Yearly · $${PRICE.year} <span class="save">save ${yearlySaving}%</span></span></label>
       <label class="seg-opt"><input type="radio" name="interval" value="month"><span>Monthly · $${PRICE.month}</span></label>
@@ -84,12 +86,14 @@ function pricingHtml(a: Account): string {
         ${row('Stockfish deep review', `last ${FREE_LIMITS.reviewGames} games`, `last ${PRO_LIMITS.reviewGames} games, deeper`)}
         ${row('Training from your own mistakes, puzzles, openings', true, true)}
         ${row('Works offline, installs like an app', true, true)}
+        ${row('Coach explanations of your mistakes, written by AI from the engine line', '3 a week', 'up to 30 a day')}
+        ${row('Scout an opponent: their openings, losses and clock habits', '1 a month', 'unlimited')}
         ${row('Sync across your devices', false, true)}
         ${row('Weekly progress email', false, true)}
       </tbody></table></div>
     <div class="cta-row">
-      ${a.pro ? '<a class="btn" href="#account">You have Pro: manage it</a>' : `<button type="button" id="buy" class="big">${a.user ? 'Get Pro' : 'Sign in to get Pro'}</button>`}
-      <span class="small mut">Prices in US dollars. Cancel any time from your account; Pro stays on until the end of the period you paid for. Full refund within ${LEGAL.refundDays} days of your first payment: just email ${supportLink()}. See the <a href="#terms">Terms</a>.</span>
+      ${a.pro ? '<a class="btn" href="#account">You have Pro: manage it</a>' : `<button type="button" id="buy" class="big">${a.user ? `Start ${TRIAL_DAYS} days free` : 'Sign in to start your free week'}</button>`}
+      <span class="small mut">Prices in US dollars. Nothing is charged during the free week, and you can cancel before it ends. Cancel any time from your account; Pro stays on until the end of the period you paid for. Full refund within ${LEGAL.refundDays} days of your first payment: just email ${supportLink()}. See the <a href="#terms">Terms</a>.</span>
     </div>
     <p class="err" id="buy-msg" role="alert"></p>
   </div></section>`;
@@ -117,6 +121,9 @@ export function renderAccountPage(root: HTMLElement, page: AccountPage, goBack: 
     if (line) stopSync = onSyncStatus((s) => { line.textContent = syncText(s); });
   };
   const stop = onAccount(draw);
+  if (page === 'pricing') track('pricing_viewed');
+  let activated = false;
+  const stopPro = checkoutDone ? onAccount((a) => { if (a.pro && !activated) { activated = true; track('pro_activated'); } }) : () => {};
 
   // back from Stripe: the webhook may land a moment after the redirect, so check a few times
   if (checkoutDone && !currentAccount().pro) {
@@ -126,7 +133,7 @@ export function renderAccountPage(root: HTMLElement, page: AccountPage, goBack: 
       void refreshEntitlement();
     }, 2000);
   }
-  return () => { stop(); stopSync?.(); clearInterval(polling); };
+  return () => { stop(); stopPro(); stopSync?.(); clearInterval(polling); };
 }
 
 function bindPricing(root: HTMLElement, a: Account) {
@@ -137,6 +144,7 @@ function bindPricing(root: HTMLElement, a: Account) {
     const interval = root.querySelector<HTMLInputElement>('input[name="interval"]:checked')?.value === 'month' ? 'month' : 'year';
     btn.disabled = true;
     msg.textContent = '';
+    track('checkout_started', { interval });
     try {
       const { url } = await callFunction<{ url: string }>('create-checkout', { interval });
       if (!url.startsWith('https://checkout.stripe.com/')) throw new Error('Unexpected checkout address.');

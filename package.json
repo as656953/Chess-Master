@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit",
     "e2e": "playwright test",
     "test:backend": "node tools/backend-test.mjs",
-    "e2e:accounts": "node tools/accounts-e2e.mjs"
+    "e2e:accounts": "node tools/accounts-e2e.mjs",
+    "seo": "node tools/build-seo.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",

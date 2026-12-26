@@ -46,6 +46,21 @@ with every name replaced (`public/demo/games.json`) and the engine review precom
 nothing from a chess site and is never saved as a player. Pasted profile links fill the username and site
 (`src/ingest/profile.ts`). The first report shows a three-tip tour once (`cc:tour` in localStorage).
 
+**Today** (`src/today/`): a new visit by a returning player opens on Today: what changed since the last visit, today's
+session, the last game (or "review the game you just played" within an hour of it), the #1 habit and its trend, and
+sparklines from Train's snapshots. The streak has one freeze a week (`streakInfo`), at most 20 cards are due a day
+(`todaysCards`), and opening a game in the viewer counts toward the streak.
+
+**Pro** (behind `ACCOUNTS`): $6/month or $48/year with a 7-day trial for first-time subscribers. "Explain more" in the
+viewer asks the `explain-more` Edge Function for a short explanation written by Claude from our own engine line and
+board facts (3 a week free, 30 a day on Pro, metered by `use_meter`). Scout an opponent (`#scout`, `src/scout/`) is
+free without accounts; with accounts on, free players get one new opponent a month. Funnel events go to Plausible
+through `track()` in `src/observe.ts` (a fixed list; no usernames or game ids).
+
+**Growth**: "Challenge a friend" on the report, a share card for any key moment (`src/review/moment-card.ts`), and
+static guides in `public/learn/` built by `npm run seo` (set `SITE_URL=https://your.domain` to add canonical links,
+`sitemap.xml` and `robots.txt`).
+
 Product context and research: the "Chess coach app brief" artifact.
 
 ## Run

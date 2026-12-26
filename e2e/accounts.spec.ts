@@ -87,7 +87,7 @@ test('sign in, Pro through Stripe, and training progress syncs to a second devic
 
   // checkout without Stripe keys: a clear message, no crash
   await pa.goto('/#pricing');
-  await pa.getByRole('button', { name: 'Get Pro' }).click();
+  await pa.getByRole('button', { name: 'Start 7 days free' }).click();
   await expect(pa.locator('#buy-msg')).toHaveText('Payments aren’t switched on yet.');
 
   // Stripe says the subscription is active

@@ -34,6 +34,8 @@ export default defineConfig({
         // the Stockfish WASM is ~1.8 MB; leave headroom over the 2 MiB default
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         navigateFallback: '/index.html',
+        // the static guides under /learn/ are real pages, never the app shell
+        navigateFallbackDenylist: [/^\/learn\//],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => url.origin === self.location.origin && url.pathname.startsWith('/puzzles/'),
