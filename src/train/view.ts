@@ -149,14 +149,12 @@ export async function renderTrain(ctx: TrainCtx, route: TrainRoute | null = null
         <p>Your repertoire from your own games: where results drop, and whether your usual moves hold up. Drill the fixes.</p>
         <div class="row"><button type="button" class="ghost" id="open-openings">Open my repertoire</button></div>
       </article>
-      <article class="block">
+      ${convs.length ? `<article class="block">
         <h3>Convert won positions</h3>
-        ${convs.length
-          ? `<p>${convs.length} game${convs.length === 1 ? '' : 's'} where you were +3 or better and didn’t win. Replay from the moment it slipped, against Stockfish.</p>
-             <p class="small mut">${convDone} of ${convs.length} converted so far</p>
-             <div class="row"><button type="button" class="ghost" id="start-conv">Play position ${Math.min(convDone + 1, convs.length)}</button></div>`
-          : `<p>${ctx.review ? 'No won-but-not-won games in your last 50. Nice.' : 'Appears when the deep review finishes.'}</p>`}
-      </article>
+        <p>${convs.length} game${convs.length === 1 ? '' : 's'} where you were +3 or better and didn’t win. Replay from the moment it slipped, against Stockfish.</p>
+        <p class="small mut">${convDone} of ${convs.length} converted so far</p>
+        <div class="row"><button type="button" class="ghost" id="start-conv">Play position ${Math.min(convDone + 1, convs.length)}</button></div>
+      </article>` : ''}
       <article class="block">
         <h3>Endgame essentials</h3>
         <p>Four winning endgames to convert against Stockfish, checked with the 7-piece tablebase.</p>
@@ -166,6 +164,7 @@ export async function renderTrain(ctx: TrainCtx, route: TrainRoute | null = null
         }).join('')}</div>
       </article>
     </div>
+    ${convs.length ? '' : `<p class="small mut group-note"><strong>Convert won positions:</strong> ${ctx.review ? 'none to replay. No game in your last 50 slipped from +3 or better.' : 'appears when the deep review finishes.'}</p>`}
 
     <h2 class="group">Learn</h2>
     <div class="lessons">${lessons.map((l, i) => `<button type="button" class="lesson ${i < 2 ? 'top' : ''}" data-lesson="${l.id}">
@@ -458,10 +457,10 @@ function pauseBlock(ctx: TrainCtx, state: TrainState): string {
       ${last ? `<p class="small mut">Last score ${last.pct}% · best ${best}% · ${state.pause.scores.length} session${state.pause.scores.length === 1 ? '' : 's'}</p>` : ''}
     </div>
     <div class="row">${!isClockTimed(ctx.h.mainTimeClass)
-      ? '<button type="button" disabled>Not for daily games</button><span class="small mut">Their clocks count days between moves, not thinking. Pick a timed control above.</span>'
+      ? '<button type="button" class="ghost" disabled>Not for daily games</button><span class="small mut">Their clocks count days between moves, not thinking. Pick a timed control above.</span>'
       : pool.length >= 4
-      ? `<button type="button" id="start-pause">Play ${Math.min(PAUSE_PER_SESSION, pool.length)} positions</button>`
-      : `<button type="button" disabled>${ctx.review ? 'Not enough timed games' : 'Ready after the deep review'}</button>`}</div>
+      ? `<button type="button" class="ghost" id="start-pause">Play ${Math.min(PAUSE_PER_SESSION, pool.length)} positions</button>`
+      : `<button type="button" class="ghost" disabled>${ctx.review ? 'Not enough timed games' : 'Ready after the deep review'}</button>`}</div>
   </article>`;
 }
 

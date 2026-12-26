@@ -26,6 +26,12 @@ function about(): string {
     ${back}
     <h1>About Chess Coach</h1>
     <p class="lead">Chess Coach reads your chess.com or Lichess history, finds the habits that cost you the most points, and trains them with positions from your own games.</p>
+    <h2 id="how">How it works</h2>
+    <ol class="credits">
+      <li><strong>Type your username.</strong> Your browser downloads your public games straight from chess.com or Lichess. No sign-up, and no server of ours in between.</li>
+      <li><strong>Read your report.</strong> Your whole history gives the big picture in seconds: clock, openings, streaks. Meanwhile Stockfish checks every move of your last 50 games, right here in your browser.</li>
+      <li><strong>Fix one habit at a time.</strong> The report ranks what costs you the most points, and Train drills it with positions from your own games. Your progress is saved in this browser, so the next visit picks up where you left off.</li>
+    </ol>
     <h2>Questions</h2>
     <dl class="faq">${faq.map(([q, a]) => `<dt>${q}</dt><dd>${a}</dd>`).join('')}</dl>
     <h2>Credits and licences</h2>

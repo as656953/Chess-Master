@@ -24,7 +24,7 @@ test.beforeEach(async ({ page }) => { await mockSites(page); });
 
 test('first visit: username → report → Train → a puzzle on the board', async ({ page }) => {
   await openPlayer(page);
-  await expect(page.locator('.who')).toContainText('6 games');
+  await expect(page.locator('.pm-meta')).toContainText('6 games');
   // the free build has no accounts: no sign-in anywhere, no requests to an account server
   await expect(page.locator('#acct-btn')).toHaveCount(0);
   // ...and no email form that would send nowhere
@@ -52,7 +52,7 @@ test('time controls: switch between them, daily hides clock coaching, the choice
   await bar.getByText('Rapid').click();
   await expect(page).toHaveURL(/#report\?tc=rapid$/);
   await expect(bar.locator('[aria-current="true"]')).toHaveText(/Rapid/);
-  await expect(page.locator('.who')).toContainText('6 games'); // the header still counts every game
+  await expect(page.locator('.pm-meta')).toContainText('6 games'); // the header still counts every game
 
   await bar.getByText('Daily').click();
   await expect(page.locator('.poster h1')).toBeVisible();
@@ -166,7 +166,7 @@ test('works offline once loaded: reload with no network opens the saved player',
   await context.setOffline(true);
   await page.reload();
   await expect(page.locator('.poster h1')).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator('.who')).toContainText(PLAYER);
+  await expect(page.locator('#pm-btn')).toContainText(PLAYER);
   // the page really came from the service worker, not a lucky network
   expect(await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
   expect(await page.evaluate(() => navigator.onLine)).toBe(false);
@@ -218,4 +218,62 @@ test('year in chess: a banner on the report, swipeable cards, and a link that op
   await page.goto('/#p/lichess/EricRosen/wrapped');
   await expect(page).toHaveURL(/#wrapped$/);
   await expect(page.locator('.wcard').first()).toBeVisible({ timeout: 30_000 });
+});
+
+test('app shell: player menu, keyboard tab switching, shortcuts overlay, page not found', async ({ page }) => {
+  await openPlayer(page);
+  // the brand leads home; the session's actions live behind the player's name
+  await expect(page.locator('.topbar .brand')).toHaveAttribute('href', '#report');
+  await expect(page.locator('#refresh')).toBeHidden();
+  await page.locator('#pm-btn').click();
+  await expect(page.locator('#pm-btn')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('#refresh')).toBeVisible();
+  await page.locator('#settings-btn').click();
+  await expect(page.locator('#pm-list')).toBeHidden();
+  await expect(page.locator('#settings-pop')).toBeVisible();
+  await page.locator('#pm-btn').click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#pm-list')).toBeHidden();
+
+  // g then t / g / r switches tabs
+  await page.locator('.poster h1').click();
+  await page.keyboard.press('g');
+  await page.keyboard.press('t');
+  await expect(page).toHaveURL(/#train$/);
+  await expect(page.locator('a.tab[href="#train"]')).toHaveAttribute('aria-current', 'page');
+  await page.keyboard.press('g');
+  await page.keyboard.press('r');
+  await expect(page.locator('.poster h1')).toBeVisible();
+
+  await page.keyboard.press('?');
+  await expect(page.locator('#keys-dlg')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#keys-dlg')).toBeHidden();
+
+  // an unknown address says so, with a way back
+  await page.evaluate(() => { location.hash = '#no-such-page'; });
+  await expect(page.locator('h1')).toHaveText('That page doesn’t exist.');
+  await page.getByRole('link', { name: 'Back to your report' }).click();
+  await expect(page.locator('.poster h1')).toBeVisible();
+});
+
+test('phones: tabs sit in a bottom bar; in a game, the move bar takes its place', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openPlayer(page);
+  const tabs = page.locator('.topbar .tabs');
+  await expect(tabs).toBeVisible();
+  const box = await tabs.boundingBox();
+  expect(box && box.y + box.height).toBeGreaterThan(800);
+  await page.locator('a.tab[href="#games"]').click();
+  await page.locator('.grow').first().click();
+  const bar = page.locator('.vw-nav');
+  await expect(bar).toBeVisible();
+  await expect(tabs).toBeHidden();
+  const b = await bar.boundingBox();
+  expect(b && b.y + b.height).toBeGreaterThan(800);
+  // flip and settings live in the "More" menu on phones
+  await expect(page.locator('#vw-flip')).toBeHidden();
+  await page.locator('#vw-more').click();
+  await page.locator('[data-more="vw-set"]').click();
+  await expect(page.locator('#vw-set-box')).toBeVisible();
 });

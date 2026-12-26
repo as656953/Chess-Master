@@ -34,6 +34,7 @@ import { cardLines, parseShareHash, shareReport } from './report/share';
 import { pickHabits, headline } from './report/habits';
 import { leaveWrapped, renderWrapped, wrappedBanner } from './wrapped/view';
 import { buildWrapped, wrappedSeason } from './wrapped/stats';
+import { bindPlayerMenu, fillFooter, installShortcuts, isAppRoute, notFoundPage, siteHeader } from './shell';
 
 const app = document.getElementById('app') as HTMLElement;
 let engine: UciEngine | null = null;
@@ -54,7 +55,7 @@ function showPage(id: PageId) {
   leaveViewer();
   leaveWrapped();
   gamesShown = '';
-  app.innerHTML = `<main>${renderPage(id)}</main>`;
+  app.innerHTML = `${siteHeader()}<main>${renderPage(id)}</main>`;
   window.scrollTo({ top: 0 });
   app.querySelector('[data-back]')?.addEventListener('click', (e) => {
     e.preventDefault();
@@ -95,10 +96,22 @@ window.addEventListener('hashchange', () => {
     void start(shared.site, shared.name, false);
     return;
   }
+  if (!isAppRoute(location.hash)) { notFound(); return; }
   if (current) { show(current.site, current.name, current.games); return; }
   // no player on screen yet (the app was opened on Account, About…): a report/train/games link resumes the last one
   if (/^#(report|train|games|wrapped)/.test(location.hash)) void boot();
+  else landing();
 });
+
+/** An address the app doesn't know: say so, with a way back, instead of silently showing something else. */
+function notFound() {
+  leaveTrain();
+  leaveViewer();
+  leaveWrapped();
+  gamesShown = '';
+  app.innerHTML = `${siteHeader()}<main>${notFoundPage(!!current)}</main>`;
+  window.scrollTo({ top: 0 });
+}
 
 const DEMO_FEN = 'r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P4/2PBPN2/PP1N1PPP/R1BQ1RK1 w - - 0 8';
 
@@ -111,7 +124,7 @@ function landing(error = '') {
   if (location.hash) history_replace('');
   const last = readPrefs();
   const season = wrappedSeason();
-  app.innerHTML = `
+  app.innerHTML = `${siteHeader()}
   <main class="band landing"><div class="wrap hero">
     <div>
       <h1>Find the habits that cost you games.</h1>
@@ -492,10 +505,15 @@ function bindHeader(site: Source, name: string) {
   const btn0 = document.getElementById('acct-btn');
   if (btn0) { btn0.textContent = !acct.user ? 'Sign in' : acct.pro ? 'Pro' : 'Account'; btn0.classList.toggle('is-pro', acct.pro); }
   void refreshDueBadge(site, name).catch((e) => console.warn('Due count unavailable', e));
+  bindPlayerMenu();
   const btn = document.getElementById('settings-btn');
   const pop = document.getElementById('settings-pop') as HTMLFormElement | null;
   if (btn && pop) {
-    btn.addEventListener('click', () => { pop.hidden = !pop.hidden; btn.setAttribute('aria-expanded', String(!pop.hidden)); });
+    btn.addEventListener('click', () => {
+      pop.hidden = !pop.hidden;
+      btn.setAttribute('aria-expanded', String(!pop.hidden));
+      if (!pop.hidden) pop.querySelector<HTMLElement>('input, select, button')?.focus();
+    });
     pop.addEventListener('submit', (e) => e.preventDefault());
     // new pieces or coordinates: draw the current screen again (colours apply on their own)
     bindSettings(pop, () => {
@@ -557,6 +575,7 @@ async function boot() {
     void start(shared.site, shared.name, false);
     return;
   }
+  if (!isAppRoute(location.hash)) { notFound(); return; }
   const last = readPrefs();
   if ((hashTab(location.hash) === '#report' || location.hash === '#wrapped' || location.hash.startsWith('#train') || location.hash.startsWith('#games')) && validName(last.name)) {
     void start(last.site, last.name, false);
@@ -582,6 +601,8 @@ window.addEventListener('cc:train-merged', (e) => {
 });
 
 applyBoardPrefs();
+fillFooter();
+installShortcuts();
 initObservability();
 installSync();
 void initAccounts();
