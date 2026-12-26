@@ -44,4 +44,8 @@ describe('filterGames', () => {
     expect(filterGames(games, { ...DEFAULT_FILTER, query: 'sicil' }).map((x) => x.id)).toEqual(['4', '1']);
     expect(filterGames(games, { ...DEFAULT_FILTER, query: 'MAGNUS' }).map((x) => x.id)).toEqual(['3']);
   });
+  it('keeps only games against opponents with an official verdict', () => {
+    expect(filterGames(games, { ...DEFAULT_FILTER, flagged: true }, new Set(['magnus'])).map((x) => x.id)).toEqual(['3']);
+    expect(filterGames(games, { ...DEFAULT_FILTER, flagged: true }).map((x) => x.id)).toEqual([]);
+  });
 });

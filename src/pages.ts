@@ -62,7 +62,7 @@ function privacy(): string {
     <p>Games, the Stockfish review, your training progress and your settings are saved in this browser (IndexedDB and local storage) so your next visit is instant. Nothing is sent anywhere else. Remove a player from the start screen to delete everything saved for them, or clear this site’s data in your browser.</p>
     <h2>What leaves your browser</h2>
     <ul>
-      <li>Requests to chess.com or Lichess for public games, and to the Lichess tablebase when you play an endgame drill.</li>
+      <li>Requests to chess.com or Lichess for public games, for your opponents’ public account status (to mark games against accounts the site closed for fair play), and to the Lichess tablebase when you play an endgame drill.</li>
       ${sent.length ? sent.join('') : '<li>Nothing else. This version sends no analytics and no error reports.</li>'}
     </ul>
     ${ACCOUNTS ? `<h2>If you sign in</h2>

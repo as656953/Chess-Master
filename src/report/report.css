@@ -159,3 +159,10 @@
   .cmp tbody th { min-width: 120px; padding-left: 0; }
   .cmp tbody tr:last-child td { min-width: 104px; }
 }
+
+/* fair-play note under "Your record" */
+.fp-note { margin-top: 26px; padding: 16px 18px; border-radius: 12px; background: var(--panel-2); max-width: 760px; }
+.fp-note p { margin: 0 0 8px; }
+.fp-note p svg { color: var(--watch); vertical-align: -1px; }
+.fp-note .row { align-items: center; gap: 8px 18px; margin-top: 6px; }
+.fp-note .link { display: inline-flex; align-items: center; min-height: 44px; }

@@ -277,3 +277,31 @@ test('phones: tabs sit in a bottom bar; in a game, the move bar takes its place'
   await page.locator('[data-more="vw-set"]').click();
   await expect(page.locator('#vw-set-box')).toBeVisible();
 });
+
+test('fair play: an opponent Lichess marked gets a note, a toggle out of the stats, and a badge in Games', async ({ page }) => {
+  const asked: string[] = [];
+  await page.route('https://lichess.org/api/users', async (r) => {
+    asked.push(r.request().postData() ?? '');
+    await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([
+      { id: 'chess00088', username: 'Chess00088', tosViolation: true },
+      { id: 'bstreet', username: 'bstreet', disabled: true },
+    ]) });
+  });
+  await openPlayer(page);
+  const note = page.locator('#fair-play');
+  await expect(note).toBeVisible({ timeout: 120_000 });
+  expect(asked).toHaveLength(1);
+  expect(asked[0].split(',')).toContain('chess00088');
+  await expect(note).toContainText('1 game was against an account Lichess later marked for breaking its terms of service, including 1 loss');
+  // a closed account alone is not a verdict: only one game is counted
+  await expect(page.locator('.wrap:has(#fair-play) .figs .n').first()).toHaveText('83.3%');
+  await page.locator('#fp-toggle').click();
+  await expect(page.locator('#fp-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.wrap:has(#fair-play) .figs .n').first()).toHaveText('100%');
+  await expect(page.locator('#fair-play')).toContainText('It is left out of your record');
+
+  await page.locator('.fp-see').click();
+  await expect(page.locator('.grow')).toHaveCount(1);
+  await expect(page.locator('.grow .fp-tag')).toHaveText('Marked by Lichess');
+  await expect(page.locator('.gflag input')).toBeChecked();
+});

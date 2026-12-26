@@ -66,7 +66,7 @@ button.ghost { background: var(--panel-2); color: var(--ink); border: 0; box-sha
 button.ghost:hover { background: #4a4744; }
 button.ghost:active { box-shadow: 0 1px 0 var(--sunk); }
 :focus-visible { outline: 3px solid var(--acc-hi); outline-offset: 2px; }
-input[type="text"], input:not([type]), input[type="email"] { font: inherit; font-size: 17px; min-height: 48px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--line); background: var(--sunk); color: var(--ink); width: 100%; transition: border-color 150ms ease; }
+input[type="text"], input:not([type]), input[type="email"], input[type="search"] { font: inherit; font-size: 17px; min-height: 48px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--line); background: var(--sunk); color: var(--ink); width: 100%; transition: border-color 150ms ease; }
 input:focus { border-color: var(--acc); outline: none; }
 .row { display: flex; gap: 10px; flex-wrap: wrap; }
 .row input { flex: 1 1 220px; }
