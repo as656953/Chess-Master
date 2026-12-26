@@ -6,7 +6,7 @@ import type { History } from '../stats/history';
 import type { Habit } from './habits';
 import { headline } from './habits';
 import { habitActions } from './actions';
-import { esc, int } from './format';
+import { esc, int, plural } from './format';
 
 const pct = (x: number) => `${Math.round(x)}%`;
 const FLAG = '<svg class="flag" viewBox="0 0 18 22" aria-hidden="true"><path d="M2 1v20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M3 2h12l-3 4 3 4H3z" fill="currentColor"/></svg>';
@@ -38,7 +38,7 @@ function scorePanel(h: History): string {
   const main = h.byTimeClass[h.mainTimeClass];
   if (!main) return '';
   return `<div class="score-panel"><span class="score-big">${pct(main.score)}</span>
-    <span class="small mut">${esc(h.mainTimeClass)} score over ${games(main.n)} · ${int(main.W)} wins, ${int(main.D)} draws, ${int(main.L)} losses</span></div>`;
+    <span class="small mut">${esc(h.mainTimeClass)} score over ${games(main.n)} · ${plural(main.W, 'win')}, ${plural(main.D, 'draw')}, ${plural(main.L, 'loss', 'losses')}</span></div>`;
 }
 
 const games = (n: number) => `${int(n)} ${n === 1 ? 'game' : 'games'}`;
@@ -52,7 +52,7 @@ function proof(h: History, top: Habit | undefined): string {
     return `In ${esc(h.mainTimeClass)} you score <b>${pct(tt.scoreWhenLow)}</b> once your clock drops under 10 seconds, against <b>${pct(tt.scoreWhenNot)}</b> when it doesn’t. That happens in <b>${pct(tt.share * 100)} of your games</b>${timeouts ? `, and ${int(timeouts)} of your losses were on time` : ''}.`;
   }
   if (top) return esc(firstSentence(top.body));
-  return `Your games in numbers, from ${games(h.total)}.`;
+  return `Read from ${games(h.total)}. Nothing costs you points often enough to call a habit yet: your record, rating and openings are below.`;
 }
 
 export function firstSentence(s: string): string {

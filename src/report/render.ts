@@ -8,10 +8,11 @@ import { poster } from './poster';
 import { fixQueue, plan } from './queue';
 import { habitActions, routeHref, type Action } from './actions';
 import { gameHref } from '../review/route';
-import { settingsPanel, GEAR_ICON } from '../review/settings';
+import { settingsPanel } from '../review/settings';
+import { brand, playerMenu, tabIcon } from '../shell';
 import { boardHtml } from './board';
 import { explainMoment } from './explain';
-import { esc, int, monthYear, pawns, clockText } from './format';
+import { esc, int, monthYear, pawns, clockText, plural } from './format';
 import { thinkSection } from './think';
 import { ALL, tcHref, tcLabel, type TcChoice, type TcOption } from './timecontrol';
 
@@ -75,13 +76,16 @@ function allNote(): string {
 }
 
 export function header({ site, name, h }: Pick<Ctx, 'site' | 'name' | 'h'>, tab: Tab): string {
-  const t = (id: Tab, label: string) => `<a href="#${id}" class="tab" ${tab === id ? 'aria-current="page"' : ''}>${label}</a>`;
+  const t = (id: 'report' | 'games' | 'train', label: string, extra = '') =>
+    `<a href="#${id}" class="tab" ${tab === id ? 'aria-current="page"' : ''}>${tabIcon(id)}<span class="tab-l">${label}</span>${extra}</a>`;
+  const count = site === 'lichess' && currentLimits().lichessMax !== null && h.total >= LICHESS_MAX ? `last ${int(h.total)}` : int(h.total);
+  const meta = `${SITE_NAME[site]} · ${count} games · ${monthYear(h.first)} – ${monthYear(h.last)}`;
   return `<header class="band top"><div class="wrap topbar">
-    <div class="who"><strong>${esc(name)}</strong> <span class="mut">· ${SITE_NAME[site]} · ${site === 'lichess' && currentLimits().lichessMax !== null && h.total >= LICHESS_MAX ? `last ${int(h.total)}` : int(h.total)} games · ${monthYear(h.first)} – ${monthYear(h.last)}</span></div>
-    <nav class="tabs" aria-label="Sections">${t('report', 'Report')}${t('games', 'Games')}${t('train', 'Train<span class="tab-due" hidden></span>')}</nav>
-    <div class="actions">${ACCOUNTS ? '<a class="ghost-link acct-btn" href="#account" id="acct-btn">Sign in</a>' : ''}<button type="button" class="ghost icon-btn" id="settings-btn" aria-label="Settings" aria-expanded="false" aria-controls="settings-pop">${GEAR_ICON}</button><button type="button" class="ghost" id="refresh">Refresh<span class="long"> games</span></button><button type="button" class="ghost" id="restart"><span class="long">Another player</span><span class="short">Switch</span></button></div>
+    ${brand('#report')}
+    <nav class="tabs" aria-label="Sections">${t('report', 'Report')}${t('games', 'Games')}${t('train', 'Train', '<span class="tab-due" hidden></span>')}</nav>
+    ${playerMenu(name, meta)}
   </div>
-  <form id="settings-pop" class="wrap keys-box settings settings-pop" hidden aria-label="Settings">${settingsPanel()}</form></header>`;
+  <form id="settings-pop" class="wrap keys-box settings settings-pop" hidden aria-label="Board settings">${settingsPanel()}</form></header>`;
 }
 
 function figures({ h, review }: Ctx): string {
@@ -91,9 +95,11 @@ function figures({ h, review }: Ctx): string {
   const timeouts = h.lossHow.find(([k]) => k === 'timeout')?.[1] ?? 0;
   const losses = h.lossHow.reduce((a, [, n]) => a + n, 0);
   const figs: [string, string, boolean][] = [
-    [`${main.score}%`, `${h.mainTimeClass} score · ${int(main.W)} wins, ${int(main.D)} draws, ${int(main.L)} losses`, false],
+    [`${main.score}%`, `${h.mainTimeClass} score · ${plural(main.W, 'win')}, ${plural(main.D, 'draw')}, ${plural(main.L, 'loss', 'losses')}`, false],
     [now ? String(now) : '–', `${h.mainTimeClass} rating, month-end${peak ? ` · best month ${peak}` : ''}`, false],
-    [losses ? `${Math.round((100 * timeouts) / losses)}%` : '–', `of losses were on time (${int(timeouts)})`, timeouts / Math.max(1, losses) >= 0.2],
+    losses
+      ? [`${Math.round((100 * timeouts) / losses)}%`, timeouts ? `of losses were on time (${plural(timeouts, 'game')})` : 'of losses were on time', timeouts / losses >= 0.2]
+      : ['–', 'no losses yet to look at', false],
   ];
   if (review) {
     const p = review.patterns;
@@ -150,6 +156,8 @@ export function reviewProgressHtml(p: ReviewProgress): { pct: number; text: stri
 function leaks({ patterns: p }: Review): string {
   const clockRows = CLOCK_BUCKETS.filter((b) => p.byClock[b]?.acpl != null);
   const maxAcpl = Math.max(...clockRows.map((b) => p.byClock[b].acpl as number), 1);
+  // one bar in red, the bucket that costs the most; the rest are neutral (red means "costs points")
+  const worst = clockRows.length > 1 ? clockRows.reduce((w, b) => ((p.byClock[b].acpl as number) > (p.byClock[w].acpl as number) ? b : w)) : null;
   const labels: Record<string, string> = { '>2m': 'More than 2:00', '1-2m': '1:00 – 2:00', '30-60s': '0:30 – 1:00', '10-30s': '0:10 – 0:30', '<10s': 'Under 0:10' };
   const phases = (['opening', 'middlegame', 'endgame'] as const).filter((x) => p.byPhase[x]);
   const maxRate = Math.max(...phases.map((x) => p.byPhase[x]!.blunderRate), 1);
@@ -158,7 +166,8 @@ function leaks({ patterns: p }: Review): string {
     <h2>Where the points leak</h2>
     <div class="grid2">
       <div><h3>Average loss per move by clock left</h3><p class="small mut">Last ${p.games} games. Lower is better; 100 ≈ a pawn thrown away per move.</p>
-        <div class="bars acc">${clockRows.map((b) => bar(labels[b], p.byClock[b].acpl as number, maxAcpl, String(Math.round(p.byClock[b].acpl as number)))).join('')}</div>
+        <div class="bars neutral">${clockRows.map((b) => bar(labels[b], p.byClock[b].acpl as number, maxAcpl, String(Math.round(p.byClock[b].acpl as number)), b === worst ? 'worst' : '')).join('')}</div>
+        ${worst ? `<p class="small">Costliest: <strong>${esc(labels[worst].toLowerCase())}</strong> on your clock.</p>` : ''}
         ${p.avgClockAfterMove15 !== null ? `<p class="small">After move 15 you have ${clockText(p.avgClockAfterMove15)} left on average.</p>` : ''}</div>
       <div><h3>Blunders per 100 moves by phase</h3><p class="small mut">${p.blundersTotal} blunders in ${int(p.userMoves)} of your moves.</p>
         <div class="bars lt">${phases.map((x) => bar(x[0].toUpperCase() + x.slice(1), p.byPhase[x]!.blunderRate, maxRate, p.byPhase[x]!.blunderRate.toFixed(1))).join('')}</div>

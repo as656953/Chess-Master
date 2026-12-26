@@ -72,6 +72,17 @@ function readPlies(game: Game, moves: readonly MoveRow[] | null, book: Book): Pl
 
 const evalText = (cp: number) => (Math.abs(cp) >= 9000 ? `${cp > 0 ? '' : '−'}M${10000 - Math.abs(cp)}` : pawns(cp));
 
+const MORE_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
+
+type SideTab = 'moves' | 'moments' | 'grades';
+
+/** The side panel's tabs: one panel shows at a time. */
+function sideTabs(open: SideTab, tabs: [SideTab, string, string][]): string {
+  return `<div class="vw-tabs" role="tablist" aria-label="Game panels">${tabs.map(([id, label]) =>
+    `<button type="button" role="tab" class="vw-tab" id="vt-${id}" data-vt="${id}" aria-controls="vp-${id}" aria-selected="${id === open}" tabindex="${id === open ? 0 : -1}">${label}</button>`).join('')}</div>
+    ${tabs.map(([id, , html]) => `<div class="vw-panel" role="tabpanel" id="vp-${id}" aria-labelledby="vt-${id}"${id === open ? '' : ' hidden'}>${html}</div>`).join('')}`;
+}
+
 const SHORTCUTS = '<dl class="keys-list"><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Previous / next move</dd><dt><kbd>Home</kbd> <kbd>End</kbd></dt><dd>Start / end of the game</dd><dt><kbd>F</kbd></dt><dd>Flip the board</dd><dt><kbd>?</kbd></dt><dd>Show these keys</dd></dl>';
 
 export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number | null, back: () => void): Promise<void> {
@@ -111,25 +122,33 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
           <button type="button" class="ghost" data-go="prev" aria-label="Previous move">${icon('prev')}</button>
           <button type="button" class="ghost" data-go="next" aria-label="Next move">${icon('next')}</button>
           <button type="button" class="ghost" data-go="last" aria-label="End of the game">${icon('last')}</button>
-          <button type="button" class="ghost" id="vw-flip" aria-label="Flip the board">${icon('flip')}</button>
           <button type="button" class="ghost" id="vw-analyze" aria-label="Analyze from this position" aria-pressed="false">${icon('analyze')}</button>
-          <button type="button" class="ghost" id="vw-keys" aria-label="Keyboard shortcuts" aria-expanded="false">?</button>
-          <button type="button" class="ghost" id="vw-set" aria-label="Board settings" aria-expanded="false">${GEAR_ICON}</button>
+          <button type="button" class="ghost vw-wide" id="vw-flip" aria-label="Flip the board">${icon('flip')}</button>
+          <button type="button" class="ghost vw-wide" id="vw-keys" aria-label="Keyboard shortcuts" aria-expanded="false">?</button>
+          <button type="button" class="ghost vw-wide" id="vw-set" aria-label="Board settings" aria-expanded="false">${GEAR_ICON}</button>
+          <button type="button" class="ghost vw-narrow" id="vw-more" aria-label="More" aria-expanded="false" aria-controls="vw-more-list">${MORE_ICON}</button>
+        </div>
+        <div class="vw-more-list" id="vw-more-list" hidden>
+          <button type="button" class="pm-item" data-more="vw-flip">Flip the board</button>
+          <button type="button" class="pm-item pm-keys" data-more="vw-keys">Keyboard shortcuts</button>
+          <button type="button" class="pm-item" data-more="vw-set">Board settings</button>
         </div>
         <div id="vw-keys-box" class="keys-box" hidden>${SHORTCUTS}</div>
         <form id="vw-set-box" class="keys-box settings" hidden onsubmit="return false">${settingsPanel()}</form>
       </div>
       <aside class="vw-side">
-        ${review ? `<div id="vw-coach-slot">${coachBar(moments, filter, learnable.length)}</div>` : ''}
         <div class="vw-now" id="vw-now" aria-live="polite"></div>
         ${review ? '' : `<div class="vw-unreviewed">
           <p><strong>This game hasn’t been checked by Stockfish yet.</strong> You can step through it now, or review it: move grades, accuracy, key moments and the engine’s better moves, in about ${Math.max(5, Math.round(plies.length / 8))} seconds.</p>
           <button type="button" id="vw-review">Review this game</button>
           <div id="vw-review-p" class="progress" hidden><div class="track"><i style="width:2%"></i></div></div></div>`}
-        ${review ? `<details class="vw-acc-box"${window.matchMedia('(max-width: 960px)').matches ? '' : ' open'}><summary>Accuracy and move grades</summary>${summary(game, plies, ctx.name)}</details>${graphSvg(wp, plies)}` : ''}
-        ${timesChart(plies)}
-        ${moveList(plies)}
+        ${review ? sideTabs(moments.length ? 'moments' : 'moves', [
+          ['moves', 'Moves', moveList(plies)],
+          ['moments', '<span class="km-long">Key moments</span><span class="km-short">Moments</span>', `<div id="vw-coach-slot">${coachBar(moments, filter, learnable.length)}</div>`],
+          ['grades', 'Grades', summary(game, plies, ctx.name)],
+        ]) : moveList(plies)}
       </aside>
+      <div class="vw-charts">${review ? graphSvg(wp, plies) : ''}${timesChart(plies)}</div>
     </div>
   </div></section>`;
 
@@ -344,6 +363,40 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
     const rect = svg.getBoundingClientRect();
     void show(Math.round(((e as MouseEvent).clientX - rect.left) / rect.width * plies.length) - 1, false);
   });
+  const tabBtns = [...ctx.root.querySelectorAll<HTMLButtonElement>('.vw-tab')];
+  const pick = (b: HTMLButtonElement, focus: boolean) => {
+    for (const t of tabBtns) {
+      const on = t === b;
+      t.setAttribute('aria-selected', String(on));
+      t.tabIndex = on ? 0 : -1;
+      const panel = ctx.root.querySelector<HTMLElement>(`#${t.getAttribute('aria-controls')}`);
+      if (panel) panel.hidden = !on;
+    }
+    if (focus) b.focus();
+    if (b.dataset.vt === 'moves') scrollMoveIntoList(ctx.root.querySelector(`.mv-b[data-ply="${cur}"]`));
+  };
+  tabBtns.forEach((b, i) => {
+    b.addEventListener('click', () => pick(b, false));
+    // arrow keys move between tabs (and don't step through the game while a tab has focus)
+    b.addEventListener('keydown', (e) => {
+      const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (!step) return;
+      e.preventDefault();
+      e.stopPropagation();
+      pick(tabBtns[(i + step + tabBtns.length) % tabBtns.length], true);
+    });
+  });
+  const moreBtn = ctx.root.querySelector('#vw-more') as HTMLButtonElement;
+  const moreList = ctx.root.querySelector('#vw-more-list') as HTMLElement;
+  const setMore = (open: boolean) => { moreList.hidden = !open; moreBtn.setAttribute('aria-expanded', String(open)); };
+  moreBtn.addEventListener('click', () => setMore(moreList.hidden === true));
+  moreList.querySelectorAll<HTMLButtonElement>('[data-more]').forEach((b) => b.addEventListener('click', () => {
+    setMore(false);
+    ctx.root.querySelector<HTMLButtonElement>(`#${b.dataset.more}`)?.click();
+    // the settings and keys panels open under the board: bring them into view above the move bar
+    const box = b.dataset.more === 'vw-set' ? '#vw-set-box' : b.dataset.more === 'vw-keys' ? '#vw-keys-box' : null;
+    if (box) ctx.root.querySelector(box)?.scrollIntoView({ block: 'nearest' });
+  }));
   const keysBtn = ctx.root.querySelector('#vw-keys') as HTMLButtonElement;
   const keysBox = ctx.root.querySelector('#vw-keys-box') as HTMLElement;
   const toggleKeys = () => { keysBox.hidden = !keysBox.hidden; keysBtn.setAttribute('aria-expanded', String(!keysBox.hidden)); };
@@ -382,6 +435,7 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
 
   const onKey = (e: KeyboardEvent) => {
     if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'Escape' && !moreList.hidden) { setMore(false); moreBtn.focus(); return; }
     if (line?.key(e)) { e.preventDefault(); return; }
     const map: Record<string, () => void> = {
       ArrowLeft: () => go('prev'), ArrowRight: () => go('next'), Home: () => go('first'), End: () => go('last'),
@@ -390,8 +444,10 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
     const fn = map[e.key];
     if (fn) { e.preventDefault(); fn(); }
   };
+  const away = (e: MouseEvent) => { if (!moreList.hidden && !(e.target as Element).closest('#vw-more, #vw-more-list')) setMore(false); };
   document.addEventListener('keydown', onKey);
-  live = { board, off: () => document.removeEventListener('keydown', onKey) };
+  document.addEventListener('click', away);
+  live = { board, off: () => { document.removeEventListener('keydown', onKey); document.removeEventListener('click', away); } };
   bindCoach();
   await show(cur, false);
 }

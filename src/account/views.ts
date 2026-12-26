@@ -4,6 +4,7 @@ import { FREE_LIMITS, PRO_LIMITS } from './plan';
 import { callFunction, currentAccount, onAccount, refreshEntitlement, sendMagicLink, signOut, supabase, type Account } from './session';
 import { onSyncStatus, type SyncStatus } from './sync';
 import { LEGAL, supportLink } from '../legal';
+import { siteHeader } from '../shell';
 
 export const PRICE = { month: 5, year: 40 } as const;
 const yearlySaving = Math.round((1 - PRICE.year / (PRICE.month * 12)) * 100);
@@ -108,7 +109,7 @@ export function renderAccountPage(root: HTMLElement, page: AccountPage, goBack: 
 
   const draw = (a: Account) => {
     stopSync?.();
-    root.innerHTML = `<main>${page === 'account' ? accountHtml(a, checkoutDone) : pricingHtml(a)}</main>`;
+    root.innerHTML = `${siteHeader()}<main>${page === 'account' ? accountHtml(a, checkoutDone) : pricingHtml(a)}</main>`;
     root.querySelector('[data-back]')?.addEventListener('click', (e) => { e.preventDefault(); goBack(); });
     if (page === 'pricing') bindPricing(root, a);
     else bindAccount(root, a);
