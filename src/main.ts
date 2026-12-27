@@ -24,7 +24,7 @@ import type { UciEngine } from './engine/uci';
 import { UserNotFoundError, SiteError, checkUsername } from './ingest/common';
 import { esc, int } from './report/format';
 import { parseTrainRoute } from './report/actions';
-import { pageFor, renderPage, type PageId } from './pages';
+import { bindPage, pageFor, renderPage, type PageId } from './pages';
 import { initObservability } from './observe';
 import { ACCOUNTS, currentAccount, initAccounts, onAccount } from './account/session';
 import { installSync } from './account/sync';
@@ -71,6 +71,7 @@ function showPage(id: PageId) {
   leaveWrapped();
   gamesShown = '';
   app.innerHTML = `${siteHeader()}<main>${renderPage(id)}</main>`;
+  bindPage(id, app, () => { current = null; });
   window.scrollTo({ top: 0 });
   app.querySelector('[data-back]')?.addEventListener('click', (e) => {
     e.preventDefault();

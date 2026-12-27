@@ -67,17 +67,23 @@ function privacy(): string {
     <h2>What happens when you type a username</h2>
     <p>Your browser asks chess.com or Lichess for that player’s public games, directly. The app has no server of its own in between, so we never see the username or the games.</p>
     <h2>What is stored, and where</h2>
-    <p>Games, the Stockfish review, your training progress and your settings are saved in this browser (IndexedDB and local storage) so your next visit is instant. Nothing is sent anywhere else. Remove a player from the start screen to delete everything saved for them, or clear this site’s data in your browser.</p>
+    <p>Games, the Stockfish review, your training progress and your settings are saved in this browser (IndexedDB and local storage) so your next visit is instant. Nothing is sent anywhere else. Remove a player from the start screen to delete everything saved for them, or use the buttons below.</p>
+    <div class="data-box" id="your-data">
+      <h2>Your data in this browser</h2>
+      <p class="small">Download everything this site saved here as one file you can keep or inspect, or delete all of it.${ACCOUNTS ? ' Your account, if you have one, is deleted from your <a href="#account">account page</a>.' : ''}</p>
+      <div class="row"><button type="button" class="ghost" id="data-export">Download my data</button><button type="button" class="ghost danger" id="data-delete">Delete everything in this browser</button></div>
+      <p class="small mut" id="data-msg" role="status"></p>
+    </div>
     <h2>What leaves your browser</h2>
     <ul>
       <li>Requests to chess.com or Lichess for public games, for your opponents’ public account status (to mark games against accounts the site closed for fair play), and to the Lichess tablebase when you play an endgame drill.</li>
       ${sent.length ? sent.join('') : '<li>Nothing else. This version sends no analytics and no error reports.</li>'}
     </ul>
     ${ACCOUNTS ? `<h2>If you sign in</h2>
-    <p>Signing in is optional. If you do, your email address is kept by our account provider (Supabase) to send you sign-in links. With Pro, your training progress (cards, puzzle rating, streak) is stored with your account so it syncs between your devices; your games and reviews still stay in your browser. Delete your synced progress from your account page at any time.</p>
+    <p>Signing in is optional. If you do, your email address is kept by our account provider (Supabase) to send you sign-in links. With Pro, your training progress (cards, puzzle rating, streak) is stored with your account so it syncs between your devices; your games and reviews still stay in your browser. Delete your synced progress, or your whole account, from your account page at any time.</p>
     <p>Payments are handled by Stripe: we never see or store your card details, only whether your Pro subscription is active. If you turn on the weekly email, it is sent through our email provider with a one-click unsubscribe link.</p>` : ''}
     <h2>Questions</h2>
-    <p>Email ${supportLink()}${ACCOUNTS ? ', including to have your account and everything stored with it deleted' : ''}.</p>
+    <p>Email ${supportLink()}.</p>
     <p class="small mut">${ACCOUNTS ? 'Signing in uses a browser storage entry to keep you signed in; nothing else is stored for tracking.' : 'No cookies are used.'} No advertising, no tracking across sites, nothing sold.</p>
   </div></section>`;
 }
@@ -89,7 +95,7 @@ function terms(): string {
     <p>Your first Pro subscription starts with a 7-day free trial. You’re charged when the trial ends unless you cancel before then, from your account page. One trial per person.</p>
     <p>If Pro isn’t for you, email ${supportLink()} within ${LEGAL.refundDays} days of your first Pro payment for a full refund. After that, payments are not refunded, but you can cancel at any time to stop the next renewal. If we ever end Pro, we’ll refund the unused part of your current period.</p>
     <h2>Your account</h2>
-    <p>Keep access to your email account secure: anyone who can open it can sign in as you. You can delete your synced progress from your account page, or email us to delete your account.</p>` : '';
+    <p>Keep access to your email account secure: anyone who can open it can sign in as you. You can delete your synced progress or your whole account from your account page; deleting the account cancels any subscription straight away.</p>` : '';
   return `<section class="band"><div class="wrap narrow page">
     ${back}
     <h1>Terms of use</h1>
@@ -111,4 +117,37 @@ function terms(): string {
 
 export function renderPage(id: PageId): string {
   return id === 'about' ? about() : id === 'terms' ? terms() : privacy();
+}
+
+/** The Privacy page's "Your data" buttons: download everything as JSON, or delete it all (asks first). */
+export function bindPage(id: PageId, root: ParentNode, onDeleted: () => void): void {
+  if (id !== 'privacy') return;
+  const msg = root.querySelector('#data-msg') as HTMLElement | null;
+  root.querySelector('#data-export')?.addEventListener('click', async (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    b.disabled = true;
+    try {
+      const { exportAllData, exportFilename } = await import('./account/data');
+      const { downloadText } = await import('./review/export');
+      downloadText(exportFilename(), JSON.stringify(await exportAllData(), null, 1), 'application/json');
+      if (msg) msg.textContent = 'Downloaded.';
+    } catch (err) {
+      console.error('Data export failed', err);
+      if (msg) msg.textContent = 'Couldn’t put the file together in this browser.';
+    } finally {
+      b.disabled = false;
+    }
+  });
+  root.querySelector('#data-delete')?.addEventListener('click', async () => {
+    if (!confirm('Delete every game, review, training card and setting saved in this browser? This can’t be undone.')) return;
+    try {
+      const { deleteAllLocalData } = await import('./account/data');
+      await deleteAllLocalData();
+      if (msg) msg.textContent = 'Deleted. Nothing from this site is saved in this browser now.';
+      onDeleted();
+    } catch (err) {
+      console.error('Data delete failed', err);
+      if (msg) msg.textContent = 'Couldn’t delete everything. Clear this site’s data in your browser settings instead.';
+    }
+  });
 }

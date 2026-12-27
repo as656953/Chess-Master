@@ -28,7 +28,8 @@ export function installToc(root: HTMLElement): void {
   const items = tocItems(heads.map((h, i) => ({ id: sections[i].id || null, label: h.dataset.toc! })));
   if (items.length < 3) return;
   items.forEach((it, i) => { sections[i].id = it.id; });
-  const poster = root.querySelector('.poster');
+  // after the poster's whole band (a direct child of <main>), so the row can stick for the rest of the page
+  const poster = root.querySelector('.poster')?.closest('section') ?? root.querySelector('.poster');
   if (!poster) return;
   const nav = document.createElement('nav');
   nav.className = 'band toc-band';

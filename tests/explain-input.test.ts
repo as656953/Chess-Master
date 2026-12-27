@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildPrompt, meterFor, parseExplainInput } from '../supabase/functions/_shared/explain';
+import { knownLeft } from '../src/review/explain-more';
 
 const ok = {
   fen: 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3',
@@ -49,5 +50,18 @@ describe('meterFor', () => {
   it('gives free players 3 a week and Pro 30 a day', () => {
     expect(meterFor(false)).toEqual({ bucket: 'explain-week', max: 3, window: '7 days' });
     expect(meterFor(true)).toEqual({ bucket: 'explain-day', max: 30, window: '1 day' });
+  });
+});
+
+describe('knownLeft (free explanations left, shown before you spend one)', () => {
+  const now = 1_000_000_000_000;
+  it('uses the last count the server sent, for a week', () => {
+    expect(knownLeft(JSON.stringify({ left: 2, max: 3, at: now - 1000 }), now)).toEqual({ left: 2, max: 3 });
+    expect(knownLeft(JSON.stringify({ left: 2, max: 3, at: now - 8 * 86_400_000 }), now)).toBeNull();
+  });
+  it('ignores anything malformed', () => {
+    expect(knownLeft('nope', now)).toBeNull();
+    expect(knownLeft(JSON.stringify({ left: '2', max: 3, at: now }), now)).toBeNull();
+    expect(knownLeft(null, now)).toBeNull();
   });
 });

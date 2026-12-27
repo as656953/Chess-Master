@@ -101,7 +101,7 @@ export async function renderGames(ctx: TrainCtx): Promise<void> {
     more.hidden = all.length <= shown;
     list.innerHTML = page.map((g) => `<li><a class="grow" href="${esc(gameHref(g.id))}">
       <span class="res res-${g.outcome}" title="${g.outcome === 'W' ? 'Win' : g.outcome === 'L' ? 'Loss' : 'Draw'}">${g.outcome === 'W' ? 'Won' : g.outcome === 'L' ? 'Lost' : 'Draw'}</span>
-      <span class="g-main"><strong>vs ${esc(g.opp)} <span class="mut">(${int(g.oppRating)})</span></strong>${flagged.has(g.opp.toLowerCase()) ? verdictBadge(ctx.site) : ''}<span class="g-pr" data-id="${esc(g.id)}">${prTag(prs.get(g.id))}</span><span class="small mut">${esc(g.opening)}</span></span>
+      <span class="g-main"><strong>vs ${esc(g.opp)} <span class="mut">(${int(g.oppRating)})</span><span class="g-pr" data-id="${esc(g.id)}">${prTag(prs.get(g.id))}</span></strong>${flagged.has(g.opp.toLowerCase()) ? verdictBadge(ctx.site) : ''}<span class="small mut">${esc(g.opening)}</span></span>
       <span class="g-meta small mut">${esc(g.timeClass)} · ${g.color} · ${esc(new Date(g.end).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }))}</span>
       <span class="g-acc" data-id="${esc(g.id)}"><span class="small mut">Not reviewed</span></span>
     </a></li>`).join('') || `<li class="gempty"><p class="mut">No games match these filters.</p>${filterToQuery(filter) || filter.flagged ? '<button type="button" class="ghost" id="gclear">Clear the filters</button>' : ''}</li>`;

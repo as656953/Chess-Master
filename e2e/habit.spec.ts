@@ -50,3 +50,21 @@ test('games: personal records get a quiet PR tag, in the list and the game', asy
   await tag.locator('xpath=ancestor::a').click();
   await expect(page.locator('#vw-pr .pr-tag')).toBeVisible({ timeout: 30_000 });
 });
+
+test('privacy: download my data as valid JSON, then delete everything in this browser', async ({ page }) => {
+  await openPlayer(page);
+  await page.goto('/#privacy');
+  await expect(page.locator('#your-data')).toBeVisible();
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('#data-export').click()]);
+  expect(dl.suggestedFilename()).toMatch(/^chess-coach-data-\d{4}-\d\d-\d\d\.json$/);
+  const data = JSON.parse(readFileSync((await dl.path())!, 'utf8'));
+  expect(data.app).toBe('chess-coach');
+  expect(Object.keys(data.kv).length).toBeGreaterThan(0);
+  page.once('dialog', (d) => void d.accept());
+  await page.locator('#data-delete').click();
+  await expect(page.locator('#data-msg')).toHaveText(/Deleted/);
+  // the start screen no longer offers to continue as the saved player
+  await page.goto('/');
+  await expect(page.locator('#username')).toBeVisible();
+  await expect(page.getByText('EricRosen')).toHaveCount(0);
+});

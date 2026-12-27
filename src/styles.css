@@ -593,6 +593,9 @@ main h2[tabindex="-1"]:focus { outline: none; }
 .term-i:active { transform: none; box-shadow: none; }
 .term-pop { max-width: min(340px, calc(100vw - 32px)); margin: auto; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); color: var(--ink); font: 400 16px/1.5 var(--f-body); white-space: normal; box-shadow: 0 12px 28px rgba(0, 0, 0, .45); }
 .term-pop::backdrop { background: rgba(0, 0, 0, .3); }
+/* layout rules like `.think-legend span` must never show a closed popover */
+.term .term-pop:not(:popover-open) { display: none; }
+.term .term-pop:popover-open { display: block; position: fixed; inset: 0; }
 
 /* a long table folded behind its one-line summary */
 .more-box { margin: 8px 0 14px; }
@@ -608,6 +611,7 @@ main h2[tabindex="-1"]:focus { outline: none; }
 h3 .pr-tag { margin: 0 6px 0 0; }
 .vw-title .pr-tag { height: 26px; font-size: 13px; }
 .g-pr:empty { display: none; }
+.g-pr .pr-tag { margin-left: 8px; }
 .pr-list { margin: 0; padding-left: 18px; }
 .pr-list li { margin: 4px 0; }
 /* rating goal (today/goal.ts) */
@@ -620,3 +624,9 @@ h3 .pr-tag { margin: 0 6px 0 0; }
 .link-btn { min-height: 44px; margin: 8px 0 0; padding: 0; background: none; box-shadow: none; color: var(--acc-hi); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .link-btn:hover { background: none; color: var(--ink); }
 .link-btn:active { transform: none; box-shadow: none; }
+
+/* your data (privacy page) and account deletion: destructive, so quiet and red-text, never a filled red button */
+.data-box { margin: 26px 0; padding: 18px 20px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); }
+.data-box h2 { margin-top: 0; }
+.ghost.danger { color: var(--bad-t); }
+.ghost.danger:hover { color: #ff8a7d; }

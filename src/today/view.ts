@@ -130,7 +130,7 @@ function recapBlock(r: WeekRecap, tc: string): string {
   const accLine = r.accuracy !== null
     ? `<p class="small">Accuracy in reviewed games: <strong>${r.accuracy.toFixed(1)}</strong>${r.prevAccuracy !== null ? ` <span class="mut">(week before: ${r.prevAccuracy.toFixed(1)}, ${r.accuracy >= r.prevAccuracy ? 'better' : 'worse'})</span>` : ''}</p>` : '';
   return `<article class="block recap"><h3>Your week <span class="mut small">${esc(r.label)}</span></h3>
-    <p><strong>${plural(r.games, `${tc} game`)}</strong>: ${plural(r.W, 'win')}, ${plural(r.D, 'draw')}, ${plural(r.L, 'loss', 'losses')}.${r.prevGames ? ` <span class="mut">${r.prevGames} the week before.</span>` : ''}</p>
+    <p><strong>${plural(r.games, `${esc(tc)} game`)}</strong>: ${plural(r.W, 'win')}, ${plural(r.D, 'draw')}, ${plural(r.L, 'loss', 'losses')}.${r.prevGames ? ` <span class="mut">${r.prevGames} the week before.</span>` : ''}</p>
     ${delta !== null ? `<p class="small">Rating ${r.ratingFrom} → ${r.ratingTo} <span class="${delta >= 0 ? 'ok-t' : 'bad-t'}">${delta >= 0 ? '▲' : '▼'} ${Math.abs(delta)}</span></p>` : ''}
     ${accLine}
   </article>`;
