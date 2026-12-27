@@ -49,7 +49,7 @@
 .vw-top { margin-bottom: 14px; }
 .vw-top .link { min-height: 44px; }
 .vw-title { font-size: clamp(22px, 3vw, 30px); display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 6px; }
-.vw-main { display: grid; grid-template-columns: minmax(0, 620px) minmax(340px, 1fr); grid-template-areas: "board side" "charts side"; gap: 14px clamp(16px, 3vw, 32px); align-items: start; }
+.vw-main { display: grid; grid-template-columns: minmax(0, var(--vw-board, 620px)) minmax(340px, 1fr); grid-template-areas: "board side" "charts side"; gap: 14px clamp(16px, 3vw, 32px); align-items: start; }
 .vw-boardcol { grid-area: board; }
 .vw-side { grid-area: side; }
 .vw-charts { grid-area: charts; display: grid; gap: 12px; }
@@ -200,13 +200,18 @@
 .vw-panel .vw-coach { border-bottom: 0; padding-bottom: 0; }
 
 /* ---------- move bar: a row of buttons under the board; on phones and tablets it is pinned under the thumb ---------- */
-.vw-nav .vw-narrow { display: none; }
+/* desktop: More opens a small menu under the move bar; flip, keys and settings have their own buttons there */
+.vw-boardcol { position: relative; }
 .vw-more-list { display: none; }
+.vw-more-list:not([hidden]) { display: grid; position: absolute; right: 0; z-index: 31; width: 260px; margin-top: 6px; padding: 6px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45); }
+.vw-more-list .pm-narrow { display: none; }
+.vw-more-list .pm-item[aria-pressed="true"]::after { content: "On"; margin-left: auto; font-size: 13px; color: var(--strong); }
+.vw-nav button[aria-pressed="true"] { background: var(--panel-2); color: var(--acc-hi); }
 @media (max-width: 960px) {
-  .vw-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 8px max(3vw, 10px) calc(8px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--line); }
+  .vw-more-list .pm-narrow { display: flex; }
+  .vw-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 8px max(3vw, 10px) calc(8px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--line); }
   .vw-nav button { min-width: 0; margin: 0; }
   .vw-nav .vw-wide { display: none; }
-  .vw-nav .vw-narrow { display: inline-flex; }
   .vw-more-list:not([hidden]) { display: grid; position: fixed; right: max(3vw, 10px); bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 31; width: 230px; padding: 6px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45); }
   body:has(.vw-nav) { padding-bottom: calc(66px + env(safe-area-inset-bottom)); }
   body:has(.vw-nav) .toast { bottom: calc(80px + env(safe-area-inset-bottom)); }
@@ -227,3 +232,14 @@
 .xm p { margin: 0 0 8px; }
 .xm p:last-child { margin-bottom: 0; }
 .xm-h { margin-bottom: 6px !important; }
+
+/* your saved lines, indented under the move they branch from (variations.ts) */
+.vw-moves li.mv-var { grid-template-columns: 2.8em minmax(0, 1fr) 44px; background: var(--sunk); }
+.mv-var-b { grid-column: 2; justify-self: stretch; min-height: 40px; margin: 0; padding: 4px 8px; background: none; box-shadow: none; color: var(--mut); text-align: left; font-size: 14px; border-left: 2px solid var(--line); border-radius: 0; white-space: normal; }
+.mv-var-b:hover { background: var(--panel-2); color: var(--ink); }
+.mv-var-b:active { transform: none; box-shadow: none; }
+.mv-var-x { min-height: 40px; min-width: 40px; margin: 0; padding: 0; box-shadow: none; color: var(--dim); }
+
+/* Guess the move: what comes next stays hidden until the player tries */
+.guessing .vw-moves .mv-b.ahead { visibility: hidden; }
+.guessing .evalbar, .guessing .vw-charts, .guessing .vw-tabs [data-vt="grades"] { visibility: hidden; }

@@ -81,7 +81,8 @@ export function initObservability(): void {
 
 /** The funnel events we count. A fixed list, and props never carry a username, game id or anything personal. */
 export type FunnelEvent = 'report_viewed' | 'today_viewed' | 'train_started' | 'session_completed' | 'pricing_viewed'
-  | 'checkout_started' | 'pro_activated' | 'explain_more' | 'explain_limit' | 'scout_opened' | 'upsell_clicked';
+  | 'checkout_started' | 'pro_activated' | 'explain_more' | 'explain_limit' | 'scout_opened' | 'upsell_clicked'
+  | 'palette_open';
 
 export function track(event: FunnelEvent, props?: Record<string, string | number | boolean>): void {
   if (!PLAUSIBLE) return;

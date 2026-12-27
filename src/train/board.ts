@@ -4,9 +4,11 @@ import { Chessboard, COLOR, INPUT_EVENT_TYPE, BORDER_TYPE } from 'cm-chessboard/
 import { Markers, MARKER_TYPE } from 'cm-chessboard/src/extensions/markers/Markers.js';
 import { Arrows, ARROW_TYPE } from 'cm-chessboard/src/extensions/arrows/Arrows.js';
 import { PromotionDialog, PROMOTION_DIALOG_RESULT_TYPE } from 'cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js';
+import { Accessibility } from 'cm-chessboard/src/extensions/accessibility/Accessibility.js';
 import type { Color } from '../types';
 import { boardPrefs, pieceSprite } from '../review/settings';
 import { play, cueFor, buzz } from './sound';
+import { attachAnnotator, type Annotator, type Annotations } from './annotate';
 import 'cm-chessboard/assets/chessboard.css';
 import 'cm-chessboard/assets/extensions/markers/markers.css';
 import 'cm-chessboard/assets/extensions/arrows/arrows.css';
@@ -45,22 +47,38 @@ export interface PlayBoard {
   disable(): void;
   destroy(): void;
   readonly gone: boolean;
+  /** the player's own arrows and circles (right-click, or Draw mode on touch) */
+  readonly annotations: Annotator;
 }
 
-export function createBoard(el: HTMLElement, fen: string, orientation: Color): PlayBoard {
+export interface BoardOptions {
+  /** keep the player's marks when a move is played (the viewer keeps them per move itself); training boards clear them */
+  keepAnnotations?: boolean;
+  /** hears every change the player makes to their marks */
+  onAnnotate?: (a: Annotations) => void;
+}
+
+export function createBoard(el: HTMLElement, fen: string, orientation: Color, opts: BoardOptions = {}): PlayBoard {
   const game = new Chess(fen);
   const board = new Chessboard(el, {
     position: fen,
     orientation: orientation === 'white' ? COLOR.white : COLOR.black,
     assetsUrl: ASSETS,
     style: { borderType: BORDER_TYPE.thin, pieces: { file: pieceSprite() }, showCoordinates: boardPrefs().coords, animationDuration: 200 },
-    extensions: [{ class: Markers, props: { autoMarkers: MARKER_TYPE.square } }, { class: Arrows }, { class: PromotionDialog }],
+    extensions: [
+      { class: Markers, props: { autoMarkers: MARKER_TYPE.square } }, { class: Arrows }, { class: PromotionDialog },
+      // screen readers: the position as a table, and a from/to form to make a move without a mouse
+      { class: Accessibility, props: { language: 'en', brailleNotationInAlt: true, movePieceForm: true, boardAsTable: true, piecesAsList: false, visuallyHidden: true } },
+    ],
   });
   const own = orientation === 'white' ? COLOR.white : COLOR.black;
   /** the side whose pieces can be moved right now: the player's, or in free mode the side to move */
   let color = own;
   let pending: { resolve: (uci: string) => void; reject: (e: Error) => void } | null = null;
   let destroyed = false;
+  const annotations = attachAnnotator(el, () => (destroyed ? null : board), opts.onAnnotate);
+  /** a move on a training board clears the player's marks, so they never hide a hint */
+  const moved = () => { if (!opts.keepAnnotations) annotations.clear(); };
 
   const handler = (event: any) => {
     if (event.type === INPUT_EVENT_TYPE.movingOverSquare) return;
@@ -129,6 +147,7 @@ export function createBoard(el: HTMLElement, fen: string, orientation: Color): P
     if (destroyed) return;
     const m = game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
     play(cueFor(m, true));
+    moved();
     lastMove(m.from, m.to);
     board.disableMoveInput();
     void board.setPosition(game.fen(), true).then(markCheck);
@@ -158,6 +177,7 @@ export function createBoard(el: HTMLElement, fen: string, orientation: Color): P
       const m = game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
       if (destroyed) return;
       play(cueFor(m, false));
+      moved();
       lastMove(m.from, m.to);
       await board.setPosition(game.fen(), true);
       markCheck();
@@ -168,10 +188,11 @@ export function createBoard(el: HTMLElement, fen: string, orientation: Color): P
     mark(square, kind) {
       if (!destroyed) board.addMarker(kind === 'good' ? MARKER_TYPE.framePrimary : MARKER_TYPE.frameDanger, square);
     },
-    /** Remove arrows and hint frames; the last-move highlight stays. */
+    /** Remove the engine's arrows and hint frames; the last-move highlight and the player's own marks stay. */
     clearMarks() {
       if (destroyed) return;
-      board.removeArrows();
+      board.removeArrows(ARROW_TYPE.success);
+      board.removeArrows(ARROW_TYPE.danger);
       board.removeMarkers(MARKER_TYPE.framePrimary);
       board.removeMarkers(MARKER_TYPE.frameDanger);
       board.removeMarkers(FLASH_OK);
@@ -206,11 +227,13 @@ export function createBoard(el: HTMLElement, fen: string, orientation: Color): P
       pending = null;
       p?.reject(new BoardGone());
       clearBadges();
+      annotations.destroy();
       board.destroy();
     },
     get gone() {
       return destroyed;
     },
+    annotations,
   };
 }
 

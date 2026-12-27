@@ -61,6 +61,20 @@ through `track()` in `src/observe.ts` (a fixed list; no usernames or game ids).
 static guides in `public/learn/` built by `npm run seo` (set `SITE_URL=https://your.domain` to add canonical links,
 `sitemap.xml` and `robots.txt`).
 
+**Board and navigation (v0.8)**: right-drag arrows and right-click circles on every board (Shift red, Alt blue), a
+touch Draw mode, marks kept per move in the viewer (`src/train/annotate.ts`); your analysis lines saved per game under
+their move (`src/review/variations.ts`); Guess the move; copy PGN/FEN, download PGN, open on Lichess
+(`src/review/export.ts`); board size and a screen-reader move form. ⌘K / Ctrl+K / `/` opens a palette that finds games
+("loss caro") and commands (`src/palette/`). The report has a sticky "On this page" row (`src/report/toc.ts`); Games
+filters (period, opponent strength, reviewed, with a blunder) live in the address (`#games?r=L&o=higher`).
+
+**Habit loop**: a broken streak can be won back with a double goal within a week (`earnBackOffer` in
+`src/train/state.ts`); personal records get a PR tag (`src/stats/records.ts`); Monday's Today shows last week
+(`src/today/recap.ts`); an optional rating goal with an honest trend projection (`src/today/goal.ts`).
+
+**Your data**: the Privacy page downloads everything saved in this browser as JSON or deletes it all
+(`src/account/data.ts`); the account page deletes the account and cancels any subscription (`delete-account`).
+
 Product context and research: the "Chess coach app brief" artifact.
 
 ## Run

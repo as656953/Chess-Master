@@ -17,3 +17,6 @@ declare module 'cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js
   export const PromotionDialog: any;
   export const PROMOTION_DIALOG_RESULT_TYPE: Record<string, string>;
 }
+declare module 'cm-chessboard/src/extensions/accessibility/Accessibility.js' {
+  export const Accessibility: unknown;
+}

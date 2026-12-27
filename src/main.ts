@@ -11,6 +11,7 @@ import type { Game, Source } from './types';
 import { deepReview, history, loadGames, pickForReview, recentPlayers, rememberPlayer, forgetPlayer, LICHESS_MAX, type Loaded, type Review } from './pipeline';
 import { isStale } from './players';
 import { renderReport, reviewProgressHtml, header } from './report/render';
+import { installToc } from './report/toc';
 import { fillCompare, revealTc, tcView, type ReviewEntry } from './report/tc-view';
 import { gamesFor, hashTab, viewFor } from './report/timecontrol';
 import { renderTrain, ensureDeck, refreshDueBadge } from './train/view';
@@ -23,7 +24,7 @@ import type { UciEngine } from './engine/uci';
 import { UserNotFoundError, SiteError, checkUsername } from './ingest/common';
 import { esc, int } from './report/format';
 import { parseTrainRoute } from './report/actions';
-import { pageFor, renderPage, type PageId } from './pages';
+import { bindPage, pageFor, renderPage, type PageId } from './pages';
 import { initObservability } from './observe';
 import { ACCOUNTS, currentAccount, initAccounts, onAccount } from './account/session';
 import { installSync } from './account/sync';
@@ -32,12 +33,13 @@ import { cardLines, parseShareHash, shareChallenge, shareReport } from './report
 import { pickHabits, headline } from './report/habits';
 import { leaveWrapped, renderWrapped, wrappedBanner } from './wrapped/view';
 import { buildWrapped, wrappedSeason } from './wrapped/stats';
-import { renderGames } from './review/games-view';
+import { renderGames, shownQuery } from './review/games-view';
 import { checkOpponents, knownFlags } from './fairplay/lookup';
 import { fairPlaySummary } from './fairplay/status';
 import { fairPlayNote } from './fairplay/view';
 import { showFlaggedGames } from './review/games-view';
 import { bindPlayerMenu, fillFooter, installShortcuts, isAppRoute, notFoundPage, siteHeader } from './shell';
+import { installPalette } from './palette/view';
 import { renderLanding } from './landing';
 import { endTour, maybeTour } from './tour/tour';
 import { DEMO_NAME, DEMO_SITE, demoBanner, inDemoSession, isDemo, loadDemo, setDemoSession } from './demo/demo';
@@ -69,6 +71,7 @@ function showPage(id: PageId) {
   leaveWrapped();
   gamesShown = '';
   app.innerHTML = `${siteHeader()}<main>${renderPage(id)}</main>`;
+  bindPage(id, app, () => { current = null; });
   window.scrollTo({ top: 0 });
   app.querySelector('[data-back]')?.addEventListener('click', (e) => {
     e.preventDefault();
@@ -422,7 +425,9 @@ function show(site: Source, name: string, games: Game[]): Promise<void> | undefi
     // a review finishing in the background mustn't yank someone out of the game they're stepping through;
     // navigating to another game or to the list (a different key) always renders
     const key = gamesRoute.view === 'list' ? 'list' : gamesRoute.id;
-    if (samePlayer && key === gamesShown && document.querySelector('.vw-main, .drill, .glist')) return pending;
+    // a filtered address (#games?r=L) that differs from the list on screen must render; our own replaceState doesn't
+    const sameList = gamesRoute.view !== 'list' || (gamesRoute.query ?? '') === (shownQuery() ?? '');
+    if (samePlayer && key === gamesShown && sameList && document.querySelector('.vw-main, .drill, .glist')) return pending;
     gamesShown = key;
     leaveTrain();
     leaveViewer();
@@ -484,6 +489,7 @@ function show(site: Source, name: string, games: Game[]): Promise<void> | undefi
   const banner = season && buildWrapped(games, season) ? wrappedBanner(season) : '';
   const fairPlay = fairPlayNote(site, fp, excluded);
   app.innerHTML = `<main>${renderReport({ site, name, h: view.h, hAll: v.all, review: view.review, tc: v.tc, tcBar: v.bar, banner, fairPlay })}</main>`;
+  installToc(app);
   if (view.review || samePlayer) window.scrollTo({ top: scrollY });
   if (v.entry && v.entry.review === null && v.entry.games === games.length) noReviewNote();
   bindHeader(site, name);
@@ -549,7 +555,7 @@ async function fairPlayCheck(id: number, site: Source, name: string, games: Game
     // never redraw over a game being stepped through, a drill, or the year in chess
     const h = location.hash;
     if (document.querySelector('.drill, .vw-main, .wr-track')) return;
-    if (h === '' || h.startsWith('#report') || h === '#games') { gamesShown = ''; show(current.site, current.name, current.games); }
+    if (h === '' || h.startsWith('#report') || h === '#games' || h.startsWith('#games?')) { gamesShown = ''; show(current.site, current.name, current.games); }
   };
   try {
     apply(await knownFlags(site, games));
@@ -697,6 +703,7 @@ window.addEventListener('cc:train-merged', (e) => {
 applyBoardPrefs();
 fillFooter();
 installShortcuts();
+installPalette(() => (current ? { games: current.games } : null));
 initObservability();
 installSync();
 void initAccounts();

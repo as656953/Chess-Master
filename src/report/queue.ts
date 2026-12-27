@@ -96,7 +96,7 @@ export function fixQueue(hist: History, habits: readonly Habit[], review: Review
     return rule || strength(hist) ? `<section class="band alt" id="fix"><div class="wrap"><div class="queue">${rule}</div>${strength(hist)}</div></section>` : '';
   }
   return `<section class="band alt" id="fix"><div class="wrap">
-    <h2>${habits.length === 1 ? 'Fix this first' : 'Fix these in order'}</h2>
+    <h2 data-toc="Fix first">${habits.length === 1 ? 'Fix this first' : 'Fix these in order'}</h2>
     <div class="queue">
       ${firstFix(habits[0], review)}
       ${habits.slice(1).map((x, i) => nextFix(x, i + 1)).join('')}
@@ -114,7 +114,7 @@ export function plan(habits: readonly Habit[]): string {
   const week = habits.slice(1).map((x) => x.drill);
   const fig = habits[0].figure;
   return `<section class="band" id="plan"><div class="wrap">
-    <h2>Your next two weeks</h2>
+    <h2 data-toc="Plan">Your next two weeks</h2>
     <div class="rhythm">
       <div><h3 class="when now">Tonight</h3><p>${esc(habits[0].drill)}</p><a class="btn" href="${esc(tonight.href)}">${esc(tonight.label)}</a></div>
       <div><h3 class="when">This week</h3>${week.length ? week.map((d) => `<p>${esc(d)}</p>`).join('') : '<p>Repeat tonight’s drill three times, on different days.</p>'}

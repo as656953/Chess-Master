@@ -8,6 +8,7 @@ import { compareSamples, history } from '../pipeline';
 import { ALL, gamesFor, parseTc, resolveTc, tcOptions, type TcChoice } from './timecontrol';
 import { compareRows, compareSection, type CompareRow } from './compare';
 import { tcBar } from './render';
+import { installToc } from './toc';
 
 /** A deep review of one time control, and how many games the player had when it was made (to spot new ones). */
 export interface ReviewEntry { review: Review | null; games: number }
@@ -47,7 +48,11 @@ export async function fillCompare(
     return;
   }
   const slot = document.getElementById('compare-slot');
-  if (isCurrent() && slot?.dataset.tc === tc) slot.outerHTML = compareSection(compareCache.rows, tc);
+  if (isCurrent() && slot?.dataset.tc === tc) {
+    slot.outerHTML = compareSection(compareCache.rows, tc);
+    const main = document.querySelector<HTMLElement>('main');
+    if (main) installToc(main);
+  }
 }
 
 /** On a phone the switch scrolls sideways: keep the selected time control in view (the bar only, not the page). */

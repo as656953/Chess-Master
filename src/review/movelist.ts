@@ -6,6 +6,7 @@
 import { GRADE_INFO, type MoveGrade } from '../engine/classify';
 import { esc } from '../report/format';
 import { secsText, type PlyTime } from './times';
+import { numbered, variationsAfter, type Variation } from './variations';
 
 export interface ListPly {
   ply: number;
@@ -48,13 +49,24 @@ function timeCell(p: ListPly, max: number): string {
   return `<span class="mv-t">${crit}<span class="mv-s">${secsText(p.time.secs)}</span><i class="${p.time.kind ? `k-${p.time.kind}` : 'k-opp'}" style="width:${w.toFixed(0)}%"></i></span>`;
 }
 
-export function moveList(plies: readonly ListPly[]): string {
+const X_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
+
+/** Your saved lines that branch from one move: one indented row each, a jump button and a delete button. */
+function varRows(vs: readonly Variation[] | undefined): string {
+  return (vs ?? []).map((v) => `<li class="mv-var"><button type="button" class="mv-var-b" data-var="${esc(v.id)}" aria-label="Open your line ${esc(numbered(v.ply, v.sans))}"><span class="mono">${esc(numbered(v.ply, v.sans))}</span></button><button type="button" class="ghost mv-var-x" data-var-del="${esc(v.id)}" aria-label="Delete this line">${X_ICON}</button></li>`).join('');
+}
+
+export function moveList(plies: readonly ListPly[], vars: readonly Variation[] = []): string {
   const max = maxSecs(plies);
+  const after = variationsAfter(vars);
   const cell = (p: ListPly | undefined) => p
     ? `<button type="button" class="mv-b" data-ply="${p.ply}"><span class="mv-l"><span class="mono">${esc(p.san)}</span>${quiet(p)}</span>${timeCell(p, max)}</button>`
     : '<span></span>';
-  const rows: string[] = [];
-  for (let i = 0; i < plies.length; i += 2) rows.push(`<li><span class="mv-n">${i / 2 + 1}.</span>${cell(plies[i])}${cell(plies[i + 1])}</li>`);
+  const rows: string[] = [varRows(after.get(-1))];
+  for (let i = 0; i < plies.length; i += 2) {
+    rows.push(`<li><span class="mv-n">${i / 2 + 1}.</span>${cell(plies[i])}${cell(plies[i + 1])}</li>`);
+    rows.push(varRows(after.get(i)), varRows(after.get(i + 1)));
+  }
   return `<ol class="vw-moves">${rows.join('')}</ol>`;
 }
 

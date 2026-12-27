@@ -22,6 +22,9 @@
 .score-ring { width: 128px; height: 128px; flex: none; animation: badge-pop 300ms var(--ease-out) both; }
 .score-ring .ring-bg, .goal-ring .ring-bg { fill: none; stroke: var(--panel-2); stroke-width: 9; }
 .score-ring .ring-fg, .goal-ring .ring-fg { fill: none; stroke: var(--acc); stroke-width: 9; stroke-linecap: round; }
+/* the goal ring is a statistic, not an action: neutral while filling, strength teal when reached */
+.goal-ring .ring-fg { stroke: var(--mut); }
+.goal-ring.done .ring-fg { stroke: var(--strong); }
 .score-ring .ring-t { fill: var(--ink); font: 820 22px var(--f-display); }
 .done-stats { display: flex; gap: 12px; flex-wrap: wrap; margin: 6px 0 20px; }
 .done-stat { display: grid; grid-template-columns: 28px auto; grid-template-rows: auto auto; column-gap: 10px; align-items: center; background: var(--panel); border-radius: 12px; padding: 12px 18px; }

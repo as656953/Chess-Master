@@ -65,6 +65,9 @@ function accountHtml(a: Account, checkoutDone: boolean): string {
     <p class="small">Delete the training progress synced to your account. What’s saved in this browser stays.</p>
     <button type="button" class="ghost" id="wipe">Delete synced progress</button>
     <p class="small mut" id="wipe-msg" role="status"></p>
+    <p class="small">Delete your account: your email, synced progress and settings are removed, and any subscription is cancelled straight away (no further charges). Games saved in this browser stay; delete those from the <a href="#privacy">privacy page</a>.</p>
+    <button type="button" class="ghost danger" id="delete-account">Delete my account</button>
+    <p class="small mut" id="delete-msg" role="status"></p>
   </div></section>`;
 }
 
@@ -185,6 +188,23 @@ function bindAccount(root: HTMLElement, a: Account) {
     } catch (err) {
       b.disabled = false;
       b.insertAdjacentHTML('afterend', `<p class="err small">${esc((err as Error).message)}</p>`);
+    }
+  });
+  root.querySelector('#delete-account')?.addEventListener('click', async (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    const msg = root.querySelector('#delete-msg') as HTMLElement;
+    if (!a.user) return;
+    const typed = prompt('This deletes your account and cancels any subscription. Type DELETE to confirm.');
+    if (typed?.trim() !== 'DELETE') { msg.textContent = typed === null ? '' : 'Not deleted: type DELETE to confirm.'; return; }
+    b.disabled = true;
+    msg.textContent = 'Deleting…';
+    try {
+      await callFunction<{ deleted: boolean }>('delete-account', { confirm: 'DELETE' });
+      await signOut().catch(() => {});
+      msg.textContent = 'Your account is deleted.';
+    } catch (err) {
+      b.disabled = false;
+      msg.textContent = (err as Error).message || 'Couldn’t delete it right now. Try again in a minute.';
     }
   });
   const weekly = root.querySelector<HTMLInputElement>('#weekly');
