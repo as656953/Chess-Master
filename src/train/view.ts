@@ -9,7 +9,7 @@ import { esc } from '../report/format';
 import { boardHtml } from '../report/board';
 import { pickHabits } from '../report/habits';
 import { buildMistakeDeck } from './deck';
-import { addToday, dueCards, loadTrain, saveTrain, streakInfo, todaysCards, todayDone, todayKey, weakThemes, DAILY_GOAL, type TrainState } from './state';
+import { addToday, applyEarnBack, dueCards, earnBackOffer, loadTrain, saveTrain, streakInfo, todaysCards, todayDone, todayKey, weakThemes, DAILY_GOAL, type TrainState } from './state';
 import { play as playSound } from './sound';
 import { loadThemePool, loadOpeningPuzzles, pickPuzzles, puzzleSide, type Puzzle } from './puzzles';
 import { renderOpenings, renderOpeningStudy, openingTagForFamily } from './openings-view';
@@ -120,6 +120,7 @@ export async function renderTrain(ctx: TrainCtx, route: TrainRoute | null = null
       </div>
     </div>
 
+    ${earnBackNote(state)}
     ${pauseBlock(ctx, state)}
 
     <h2 class="group">Fix your mistakes</h2>
@@ -299,6 +300,9 @@ async function finish(ctx: TrainCtx, state: TrainState, title: string, lines: st
   track('session_completed');
   if (!state.days.includes(todayKey())) state.days.push(todayKey());
   if (score) state.today = addToday(state.today, score.total);
+  const before = state.days.length;
+  state.days = [...applyEarnBack(state.days, todayDone(state.today))];
+  const wonBack = state.days.length > before;
   await saveTrain(ctx.site, ctx.name, state);
   if (!ctx.isCurrent()) return;
   claimView(ctx);
@@ -308,7 +312,7 @@ async function finish(ctx: TrainCtx, state: TrainState, title: string, lines: st
   ctx.root.innerHTML = `<section class="band"><div class="wrap narrow done">
     <div class="done-top">
       ${score && score.total ? scoreRing(score.right, score.total) : ''}
-      <div><h1>${esc(title)}</h1>${lines.map((l) => `<p class="lead">${esc(l)}</p>`).join('')}</div>
+      <div><h1>${esc(title)}</h1>${lines.map((l) => `<p class="lead">${esc(l)}</p>`).join('')}${wonBack ? `<p class="lead earned">You won your streak back: ${days} days in a row.</p>` : ''}</div>
     </div>
     <div class="done-stats">
       <div class="done-stat">${FLAME}<b>${days}</b><span>${days === 1 ? 'day' : 'days'} in a row</span></div>
@@ -318,6 +322,15 @@ async function finish(ctx: TrainCtx, state: TrainState, title: string, lines: st
   ctx.root.querySelector('#back-train')?.addEventListener('click', back(ctx));
   playSound('complete');
   void refreshDueBadge(ctx.site, ctx.name, state);
+}
+
+/** A broken streak that a double goal today wins back; quiet, in words, never a modal. */
+export function earnBackNote(state: TrainState): string {
+  const offer = earnBackOffer(state.days);
+  if (!offer) return '';
+  const done = todayDone(state.today);
+  const when = new Date(`${offer.missed}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+  return `<p class="earn-back" role="status"><strong>Win your streak back.</strong> You missed ${esc(when)}. Do ${DAILY_GOAL * 2} positions today (double the goal) and it counts again: a ${offer.restores}-day streak. <span class="mut">${Math.min(done, DAILY_GOAL * 2)} of ${DAILY_GOAL * 2} so far.</span></p>`;
 }
 
 export const FLAME = '<svg class="flame" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 4 5 5.5 5 11a5 5 0 0 1-10 0c0-2.5 1.2-4 2.4-5.2.3 1.6 1 2.6 2 3.2C11 8 11.5 5 12 2z" fill="currentColor"/></svg>';
@@ -334,7 +347,7 @@ function scoreRing(right: number, total: number): string {
 /** Small ring for today's goal. */
 export function goalRing(done: number): string {
   const r = 9, c = 2 * Math.PI * r, f = Math.min(1, done / DAILY_GOAL);
-  return `<svg class="goal-ring" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="${r}" class="ring-bg"/>
+  return `<svg class="goal-ring${done >= DAILY_GOAL ? ' done' : ''}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="${r}" class="ring-bg"/>
     ${done ? `<circle cx="12" cy="12" r="${r}" class="ring-fg" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 12 12)"/>` : ''}</svg>`;
 }
 

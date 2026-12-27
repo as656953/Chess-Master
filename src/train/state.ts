@@ -144,6 +144,40 @@ export function streakInfo(days: readonly string[], now = new Date()): { n: numb
   return { n, frozen };
 }
 
+export interface EarnBack {
+  /** the day that broke the streak, which a double session today wins back */
+  missed: string;
+  /** the streak once it's back, counting today */
+  restores: number;
+}
+
+/** How far back a broken day can still be won back. */
+const EARN_BACK_DAYS = 7;
+
+/**
+ * Earn back a lost streak (Duolingo's lesson: earning beats buying protection). The streak covers a run of days
+ * ending today, trained or frozen; the day before that run broke it. If that day is within the last week and
+ * filling it joins an earlier run, a double goal today wins it back.
+ */
+export function earnBackOffer(days: readonly string[], now = new Date()): EarnBack | null {
+  const today = todayKey(now);
+  const base = days.includes(today) ? [...days] : [...days, today];
+  const s = streakInfo(base, now);
+  const covered = s.n + s.frozen.length;
+  if (covered > EARN_BACK_DAYS) return null;
+  const d = new Date(now);
+  d.setDate(d.getDate() - covered);
+  const missed = todayKey(d);
+  const restores = streakInfo([...base, missed], now).n;
+  return restores >= s.n + 2 ? { missed, restores } : null;
+}
+
+/** With today's double goal reached, the broken day counts again; otherwise the days come back unchanged. */
+export function applyEarnBack(days: readonly string[], doneToday: number, now = new Date()): readonly string[] {
+  const offer = earnBackOffer(days, now);
+  return offer && doneToday >= DAILY_GOAL * 2 ? [...days, offer.missed] : days;
+}
+
 /** Cards a day, at most: after missed days the backlog spreads over the next days instead of landing at once. */
 export const DAILY_CARD_CAP = 20;
 

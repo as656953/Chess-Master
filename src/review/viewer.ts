@@ -33,6 +33,7 @@ import { shareMoment } from './moment-card';
 import { EMPTY, type Annotations } from '../train/annotate';
 import { loadVariations, removeVariation, saveVariation, storeVariations, type Variation } from './variations';
 import { copyText, downloadText, guessMatches, lichessAnalysisUrl, pgnFilename } from './export';
+import { accuracyByGame, allRecords, prTag } from '../stats/accuracy-map';
 
 import { graphSvg, icon, scrollMoveIntoList, summary } from './viewer-parts';
 
@@ -118,7 +119,7 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
   ctx.root.innerHTML = `<section class="band viewer-band"><div class="wrap">
     <div class="vw-top">
       <a class="link" href="#games" id="vw-back">← All games</a>
-      <h1 class="vw-title"><span class="res res-${game.outcome}">${resultWord}</span> vs ${esc(game.opp)} <span class="mut">(${int(game.oppRating)})</span></h1>
+      <h1 class="vw-title"><span class="res res-${game.outcome}">${resultWord}</span> vs ${esc(game.opp)} <span class="mut">(${int(game.oppRating)})</span> <span id="vw-pr"></span></h1>
       <p class="small mut">${esc(game.opening)} · ${esc(game.timeClass)} ${esc(game.control)} · you were ${game.color} · ${esc(date)}${game.url ? ` · <a href="${esc(game.url)}" target="_blank" rel="noopener">Open on ${game.source === 'lichess' ? 'Lichess' : 'chess.com'}</a>` : ''}</p>
     </div>
     <div class="vw-main">
@@ -609,5 +610,9 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
   document.addEventListener('click', away);
   live = { board, off: () => { document.removeEventListener('keydown', onKey); document.removeEventListener('click', away); } };
   bindCoach();
+  void accuracyByGame(ctx.site, ctx.name, ctx.games).then((acc) => {
+    const el = ctx.root.querySelector('#vw-pr');
+    if (el && alive(ctx, token)) el.innerHTML = prTag(allRecords(ctx.games, acc).filter((r) => r.gameId === game.id));
+  });
   await show(cur, false);
 }
