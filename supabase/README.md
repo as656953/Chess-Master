@@ -13,6 +13,6 @@ Run `supabase --help` to see what the CLI can do, or read the [local development
   `npx supabase secrets set ANTHROPIC_API_KEY=...` (from a file or your shell, never a committed file), then
   `npx supabase db push` (adds `use_meter`) and `npx supabase functions deploy explain-more`.
   Without the key the function answers "Explanations aren't switched on yet." Metering: 3 a week free, 30 a day on
-  Pro (`supabase/functions/_shared/explain.ts`). A refused or failed request still counts one use.
+  Pro (`supabase/functions/_shared/explain.ts`). A refused or failed request gives its use back (`refund_meter`).
 - `create-checkout` gives a 7-day trial to anyone who has never had a subscription. Set the Stripe prices to
   $6/month and $48/year (`STRIPE_PRICE_MONTH`, `STRIPE_PRICE_YEAR`) to match the pricing page.
