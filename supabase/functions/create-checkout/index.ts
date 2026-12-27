@@ -4,6 +4,7 @@ import Stripe from 'npm:stripe@^22';
 import { env, fail, internal, json } from '../_shared/http.ts';
 
 const SITE = env('SITE_URL') ?? 'http://localhost:5173';
+const TRIAL_DAYS = 7;
 
 export default {
   fetch: withSupabase({ auth: 'user' }, async (req, ctx) => {
@@ -30,7 +31,9 @@ export default {
       const pro = await ctx.supabaseAdmin.rpc('is_pro', { uid: user.id });
       if (pro.data) return fail(409, 'You already have Pro. Manage it from your account.');
       const stripe = new Stripe(key);
-      const { data: ent } = await ctx.supabaseAdmin.from('entitlements').select('stripe_customer_id').eq('user_id', user.id).maybeSingle();
+      const { data: ent } = await ctx.supabaseAdmin.from('entitlements').select('stripe_customer_id, stripe_subscription_id').eq('user_id', user.id).maybeSingle();
+      // one free trial per person: only someone who has never had a subscription gets the 7 days
+      const trial = !ent?.stripe_subscription_id;
       let customer = ent?.stripe_customer_id as string | undefined;
       if (!customer) {
         const c = await stripe.customers.create({ email: user.email ?? undefined, metadata: { user_id: user.id } });
@@ -44,7 +47,7 @@ export default {
         customer,
         client_reference_id: user.id,
         line_items: [{ price: prices[interval], quantity: 1 }],
-        subscription_data: { metadata: { user_id: user.id } },
+        subscription_data: { metadata: { user_id: user.id }, ...(trial ? { trial_period_days: TRIAL_DAYS } : {}) },
         allow_promotion_codes: true,
         success_url: `${SITE}/#account?checkout=done`,
         cancel_url: `${SITE}/#pricing`,

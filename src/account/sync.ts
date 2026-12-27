@@ -4,6 +4,7 @@
  * while Pro is never stranded; writing is Pro-only, which the database enforces too.
  */
 import type { Source } from '../types';
+import { isDemo } from '../demo/demo';
 import { saveTrain, setTrainSync, type TrainState } from '../train/state';
 import { mergeTrainState, fromJson } from './merge';
 import { ACCOUNTS, currentAccount, onAccount, supabase } from './session';
@@ -79,10 +80,12 @@ export function installSync(): void {
   if (!ACCOUNTS) return;
   setTrainSync({
     loaded(site, name, state) {
+      if (isDemo(site, name)) return; // the example report's training stays in this browser
       known.set(keyOf(site, name), { site, name, state });
       void pullMerge(site, name, state);
     },
     saved(site, name, state) {
+      if (isDemo(site, name)) return;
       known.set(keyOf(site, name), { site, name, state });
       if (currentAccount().pro) schedulePush(site, name, state);
     },

@@ -221,3 +221,9 @@
 .fp-tag svg { color: var(--watch); flex: none; }
 .gflag { margin: 0; align-items: center; min-height: 44px; }
 .gflag input { margin-top: 0; }
+
+/* "Explain more": the coach's written explanation under the move */
+.xm { margin-top: 14px; padding: 12px 14px; border-left: 3px solid var(--line); background: var(--sunk); border-radius: 0 8px 8px 0; }
+.xm p { margin: 0 0 8px; }
+.xm p:last-child { margin-bottom: 0; }
+.xm-h { margin-bottom: 6px !important; }

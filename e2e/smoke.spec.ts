@@ -20,7 +20,11 @@ async function openPlayer(page: Page) {
   await expect(page.locator('.poster h1')).toBeVisible({ timeout: 30_000 });
 }
 
-test.beforeEach(async ({ page }) => { await mockSites(page); });
+test.beforeEach(async ({ page }, info) => {
+  await mockSites(page);
+  // the first-run tour would sit over the report; only the tour test sees it
+  if (!info.title.startsWith('tour')) await page.addInitScript(() => localStorage.setItem('cc:tour', 'done'));
+});
 
 test('first visit: username → report → Train → a puzzle on the board', async ({ page }) => {
   await openPlayer(page);
@@ -304,4 +308,132 @@ test('fair play: an opponent Lichess marked gets a note, a toggle out of the sta
   await expect(page.locator('.grow')).toHaveCount(1);
   await expect(page.locator('.grow .fp-tag')).toHaveText('Marked by Lichess');
   await expect(page.locator('.gflag input')).toBeChecked();
+});
+
+test('landing: the example report opens without a username and never asks a chess site', async ({ page }) => {
+  const chessRequests: string[] = [];
+  page.on('request', (r) => { if (/chess\.com|lichess\.org/.test(r.url())) chessRequests.push(r.url()); });
+  await page.goto('/');
+  await expect(page.locator('#lp-get-h')).toHaveText('What you get in two minutes');
+  await expect(page.locator('.lp-step')).toHaveCount(3);
+  await page.locator('#see-demo').click();
+  await expect(page.locator('.poster h1')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.demo-band')).toContainText('Example report.');
+  await expect(page.locator('.pm-meta')).toContainText('300 games');
+  await expect(page.locator('#share')).toHaveCount(0);
+  await expect(page.locator('#refresh')).toHaveCount(0);
+
+  await page.locator('a.tab[href="#games"]').click();
+  await expect(page.locator('.demo-band')).toBeVisible();
+  await expect(page.locator('.grow').first()).toContainText('Opponent');
+  // example games carry no link back to the real game
+  await page.goto('/#games/demo-0300');
+  await expect(page.locator('.vw-title')).toContainText('vs Opponent', { timeout: 30_000 });
+  await expect(page.locator('.demo-band')).toBeVisible();
+  await expect(page.locator('main a[target="_blank"]')).toHaveCount(0);
+  // a reload stays on the example
+  await page.reload();
+  await expect(page.locator('.demo-band')).toBeVisible({ timeout: 30_000 });
+  // and it never joins "Continue where you left off"
+  await page.locator('#demo-own').click();
+  await expect(page.locator('#username')).toBeFocused();
+  await expect(page.locator('#recent .player')).toHaveCount(0);
+  expect(chessRequests).toEqual([]);
+});
+
+test('landing: a pasted profile link fills the username and picks the site', async ({ page }) => {
+  await page.goto('/');
+  await page.fill('#username', `https://lichess.org/@/${PLAYER}`);
+  await expect(page.locator('#username')).toHaveValue(PLAYER);
+  await expect(page.locator('input[name="site"][value="lichess"]')).toBeChecked();
+  await expect(page.locator('#go-note')).toContainText('Lichess link');
+  await page.getByRole('button', { name: 'Analyze my games' }).first().click();
+  await expect(page.locator('.poster h1')).toBeVisible({ timeout: 30_000 });
+});
+
+test('landing: a username not found on one site offers the other', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.site').getByText('chess.com').click();
+  await page.fill('#username', PLAYER);
+  await page.getByRole('button', { name: 'Analyze my games' }).first().click();
+  const other = page.locator('#try-other');
+  await expect(other).toHaveText('Try Lichess instead', { timeout: 30_000 });
+  await other.click();
+  await expect(page.locator('.poster h1')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.pm-meta')).toContainText('Lichess');
+});
+
+test('tour: three tips on the first report, then never again', async ({ page }) => {
+  await openPlayer(page);
+  const tour = page.locator('.tour');
+  await expect(tour).toContainText('1 of 3');
+  await expect(tour).toContainText('Your biggest leak');
+  await tour.getByRole('button', { name: 'Next' }).click();
+  await expect(tour).toContainText('2 of 3');
+  await tour.getByRole('button', { name: 'Next' }).click();
+  await expect(tour).toContainText('Come back to Train');
+  await tour.getByRole('button', { name: 'Got it' }).click();
+  await expect(tour).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('.poster h1')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.tour')).toHaveCount(0);
+});
+
+test('today: a returning visit opens on Today, with the session, the last game and the streak', async ({ page, context }) => {
+  await openPlayer(page);
+  // a reload in the same tab stays on the report
+  await page.reload();
+  await expect(page.locator('.poster h1')).toBeVisible({ timeout: 30_000 });
+  // a new tab is a new visit
+  const next = await context.newPage();
+  await mockSites(next);
+  await next.addInitScript(() => localStorage.setItem('cc:tour', 'done'));
+  await next.goto('/');
+  await expect(next).toHaveURL(/#today$/, { timeout: 30_000 });
+  await expect(next.locator('a.tab[href="#today"]')).toHaveAttribute('aria-current', 'page');
+  await expect(next.locator('h1')).toHaveText('Today');
+  await expect(next.locator('.momentum')).toBeVisible();
+  await expect(next.getByText('Since your last visit')).toBeVisible();
+  await expect(next.locator('#today-go')).toBeVisible();
+  // one tap into the last game counts toward the streak
+  await next.getByRole('link', { name: 'Step through it' }).click();
+  await expect(next.locator('.vw-title')).toBeVisible({ timeout: 30_000 });
+  await next.locator('a.tab[href="#today"]').click();
+  await expect(next.locator('.streak').first()).toContainText('1');
+  await next.close();
+});
+
+test('scout: an opponent’s openings, losses and clock from their public games', async ({ page }) => {
+  // twelve games: each fixture game twice, under new ids and later times
+  const twelve = GAMES.trim().split('\n').flatMap((l, i) => [l, l.replace(/"id":"(\w+)"/, `"id":"$1x${i}"`).replace(/"lastMoveAt":(\d+)/, (_, t) => `"lastMoveAt":${Number(t) + 86_400_000}`)]).join('\n');
+  await page.route('https://lichess.org/api/games/user/**', (r) => r.fulfill({ status: 200, contentType: 'application/x-ndjson', body: twelve }));
+  await page.goto('/#scout');
+  await expect(page.locator('h1')).toHaveText('Scout an opponent');
+  await page.locator('.scout-form .site').getByText('Lichess').click();
+  await page.fill('#scout-name', `https://lichess.org/@/${PLAYER}`);
+  await page.getByRole('button', { name: 'Scout them' }).click();
+  await expect(page.locator('#scout-out h2')).toHaveText(`${PLAYER} on Lichess`, { timeout: 30_000 });
+  await expect(page.getByText('How to prepare')).toBeVisible();
+  await expect(page.locator('.scout-tips li').first()).toBeVisible();
+  // the free build has no Pro, so no meter and no upsell
+  await expect(page.locator('#scout-upsell')).toHaveCount(0);
+});
+
+test('growth: challenge a friend copies an invitation to the start page', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.addInitScript(() => { Object.defineProperty(navigator, 'share', { value: undefined }); });
+  await openPlayer(page);
+  await page.locator('#challenge').click();
+  await expect(page.locator('#toast')).toContainText('Challenge copied');
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  expect(text).toMatch(/^My biggest chess leak: “.+”\. Find yours, free, from your own games: http:\/\/localhost:\d+\/$/);
+});
+
+test('guides: static pages a search engine can read, each leading into the app', async ({ page }) => {
+  await page.goto('/learn/');
+  await expect(page.locator('h1')).toHaveText('Chess Coach guides');
+  await page.getByRole('link', { name: 'Why you keep losing on time, and how to stop' }).click();
+  await expect(page.locator('h1')).toHaveText('Why you keep losing on time, and how to stop');
+  await page.getByRole('link', { name: 'See my clock habits' }).click();
+  await expect(page.locator('#username')).toBeVisible();
 });

@@ -83,6 +83,7 @@ export function poster(h: History, habits: readonly Habit[], reviewed: boolean):
         <a class="btn big" href="${esc(cta.href)}">${top?.id === 'clock' ? CLOCK_ICON : ''}${esc(cta.label)}</a>
         <a class="link" href="#fix" data-jump="fix">${habits.length > 1 ? `See all ${habits.length} fixes` : 'See the plan'}</a>
         <button type="button" class="ghost share-btn" id="share">${SHARE_ICON}Share</button>
+        <button type="button" class="link" id="challenge">Challenge a friend</button>
       </div>
       <p class="evidence">${evidence}${reviewed ? '' : ' Stockfish is still checking your recent games; more habits may appear below.'}</p>
     </div>

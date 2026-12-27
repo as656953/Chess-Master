@@ -40,6 +40,27 @@ up after the report loads (chess.com profiles one at a time, `status: "closed:fa
 in batches of 300, `tosViolation: true`) and cached in IndexedDB (`fp:<site>:<opp>`; flags kept, clear answers re-asked after 30
 days). Flagged games get a tag and a filter in Games, and a note under "Your record" can leave them out of the history numbers.
 
+**Landing and example report** (`src/landing.ts`, `src/demo/`, `src/tour/`): the start screen shows what you get (screenshots
+in `public/landing/`), how it works and the FAQ. `#demo` opens an example report from 300 of the owner's own chess.com games
+with every name replaced (`public/demo/games.json`) and the engine review precomputed (`public/demo/store.json`); it fetches
+nothing from a chess site and is never saved as a player. Pasted profile links fill the username and site
+(`src/ingest/profile.ts`). The first report shows a three-tip tour once (`cc:tour` in localStorage).
+
+**Today** (`src/today/`): a new visit by a returning player opens on Today: what changed since the last visit, today's
+session, the last game (or "review the game you just played" within an hour of it), the #1 habit and its trend, and
+sparklines from Train's snapshots. The streak has one freeze a week (`streakInfo`), at most 20 cards are due a day
+(`todaysCards`), and opening a game in the viewer counts toward the streak.
+
+**Pro** (behind `ACCOUNTS`): $6/month or $48/year with a 7-day trial for first-time subscribers. "Explain more" in the
+viewer asks the `explain-more` Edge Function for a short explanation written by Claude from our own engine line and
+board facts (3 a week free, 30 a day on Pro, metered by `use_meter`). Scout an opponent (`#scout`, `src/scout/`) is
+free without accounts; with accounts on, free players get one new opponent a month. Funnel events go to Plausible
+through `track()` in `src/observe.ts` (a fixed list; no usernames or game ids).
+
+**Growth**: "Challenge a friend" on the report, a share card for any key moment (`src/review/moment-card.ts`), and
+static guides in `public/learn/` built by `npm run seo` (set `SITE_URL=https://your.domain` to add canonical links,
+`sitemap.xml` and `robots.txt`).
+
 Product context and research: the "Chess coach app brief" artifact.
 
 ## Run
@@ -75,6 +96,10 @@ reference/       the Python prototype the TS port was checked against
 node tools/build-openings.ts            # lichess-org/chess-openings (CC0) -> public/openings/book.json
 # download https://database.lichess.org/lichess_db_puzzle.csv.zst (CC0, ~311 MB) into .tmp/, then:
 node tools/build-puzzles.ts             # -> public/puzzles/ (~42k puzzles, 611 files, ~7 MB). Needs the zstd CLI.
+# example report (needs the local, gitignored archive in tests/fixtures/golden/chesscom/):
+node tools/build-demo.ts                # -> public/demo/games.json (300 games, names replaced; fails on any leak)
+npm run build && node tools/build-demo-store.ts   # -> public/demo/store.json (headless Chromium runs the review)
+npm run build && node tools/landing-shots.ts      # -> public/landing/*.jpg; bump DEMO_VERSION when demo data changes
 ```
 
 ## Golden tests

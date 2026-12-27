@@ -2,6 +2,7 @@ import type { Source } from '../types';
 import type { History } from '../stats/history';
 import { LICHESS_MAX, type Review, type ReviewProgress } from '../pipeline';
 import { ACCOUNTS, currentAccount, currentLimits } from '../account/session';
+import { deeperReviewLine } from '../account/upsell';
 import { CLOCK_BUCKETS } from '../engine/patterns';
 import { pickHabits } from './habits';
 import { poster } from './poster';
@@ -47,6 +48,7 @@ export function renderReport(ctx: Ctx): string {
     `<section class="band" id="review-slot">${ctx.review ? '' : ctx.tc === ALL ? allNote() : reviewPlaceholder(habits[0] ? habitActions(habits[0])[0] : undefined)}</section>`,
     fixQueue(ctx.h, habits, ctx.review),
     ctx.review ? moments(ctx) : '',
+    ctx.review ? deeperReviewLine(ctx.review.patterns.games) : '',
     ctx.review ? thinkSection(ctx.review.think) : '',
     ctx.review ? leaks(ctx.review) : '',
     `<div id="compare-slot" data-tc="${esc(ctx.tc ?? '')}"></div>`,
@@ -58,7 +60,7 @@ export function renderReport(ctx: Ctx): string {
 }
 
 /** 'wrapped' is reached from a banner, not a tab: no tab is marked current on it. */
-export type Tab = 'report' | 'train' | 'games' | 'wrapped';
+export type Tab = 'today' | 'report' | 'train' | 'games' | 'wrapped';
 
 /**
  * One segment per time control the player has, with game counts. Links, so the choice is in the address
@@ -78,13 +80,13 @@ function allNote(): string {
 }
 
 export function header({ site, name, h }: Pick<Ctx, 'site' | 'name' | 'h'>, tab: Tab): string {
-  const t = (id: 'report' | 'games' | 'train', label: string, extra = '') =>
+  const t = (id: 'today' | 'report' | 'games' | 'train', label: string, extra = '') =>
     `<a href="#${id}" class="tab" ${tab === id ? 'aria-current="page"' : ''}>${tabIcon(id)}<span class="tab-l">${label}</span>${extra}</a>`;
   const count = site === 'lichess' && currentLimits().lichessMax !== null && h.total >= LICHESS_MAX ? `last ${int(h.total)}` : int(h.total);
   const meta = `${SITE_NAME[site]} · ${count} games · ${monthYear(h.first)} – ${monthYear(h.last)}`;
   return `<header class="band top"><div class="wrap topbar">
     ${brand('#report')}
-    <nav class="tabs" aria-label="Sections">${t('report', 'Report')}${t('games', 'Games')}${t('train', 'Train', '<span class="tab-due" hidden></span>')}</nav>
+    <nav class="tabs" aria-label="Sections">${t('today', 'Today')}${t('report', 'Report')}${t('games', 'Games')}${t('train', 'Train', '<span class="tab-due" hidden></span>')}</nav>
     ${playerMenu(name, meta)}
   </div>
   <form id="settings-pop" class="wrap keys-box settings settings-pop" hidden aria-label="Board settings">${settingsPanel()}</form></header>`;
@@ -191,7 +193,7 @@ function moments({ review }: Ctx): string {
       <p class="small"><strong>${pawns(m.cpBefore)} → ${pawns(m.cpAfter)}</strong>${m.move.clock !== null ? ` · ${clockText(m.move.clock)} on your clock` : ''} · you were ${m.game.color}</p>
       <p class="small">${esc(explainMoment(m))}</p>
       ${m.refutation.length ? `<p class="small mut">Their best reply: <span class="mono">${esc(m.refutation.join(' '))}</span></p>` : ''}
-      <p class="small frame-links"><a href="${esc(gameHref(m.game.id, m.move.ply))}">Step through it</a> · <a href="${esc(m.game.url)}" target="_blank" rel="noopener">Open on the site</a></p>
+      <p class="small frame-links"><a href="${esc(gameHref(m.game.id, m.move.ply))}">Step through it</a>${m.game.url ? ` · <a href="${esc(m.game.url)}" target="_blank" rel="noopener">Open on the site</a>` : ''}</p>
     </article>`).join('')}</div></div></section>`;
 }
 

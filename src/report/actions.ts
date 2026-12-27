@@ -6,14 +6,14 @@ import type { Color } from '../types';
 import type { Habit } from './habits';
 
 export type TrainRoute =
-  | { kind: 'speed' | 'pause' | 'cards' | 'puzzles' | 'openings' | 'conversion' | 'endgame' }
+  | { kind: 'daily' | 'speed' | 'pause' | 'cards' | 'puzzles' | 'openings' | 'conversion' | 'endgame' }
   | { kind: 'lesson'; id: LessonId }
   | { kind: 'opening' | 'learn'; family: string; color: Color };
 
 /** Lesson ids in src/train/lessons.ts; anything else in a hash is rejected. */
 const LESSON_IDS = ['safety', 'discovered', 'punish', 'convert', 'clock', 'think', 'endgame'] as const;
 type LessonId = (typeof LESSON_IDS)[number];
-const SIMPLE = ['speed', 'pause', 'cards', 'puzzles', 'openings', 'conversion', 'endgame'] as const;
+const SIMPLE = ['daily', 'speed', 'pause', 'cards', 'puzzles', 'openings', 'conversion', 'endgame'] as const;
 /** Opening family names as the ingest step writes them: letters, spaces, a few separators. */
 const FAMILY = /^[A-Za-z0-9 '’.,:-]{2,80}$/;
 

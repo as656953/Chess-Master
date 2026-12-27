@@ -20,7 +20,7 @@ import { cardId, type TrainCard } from '../train/cards';
 import { newSrsCard } from '../train/srs';
 import type { TrainCtx } from '../train/view';
 import { clockText, esc, int, pawns } from '../report/format';
-import { settingsPanel, bindSettings, boardPrefs, setMomentFilter, GEAR_ICON } from './settings';
+import { settingsPanel, bindSettings, boardPrefs, setMomentFilter, GEAR_ICON, pieceSprite } from './settings';
 import { BAD, coachBar, ideaLines } from './coach-panel';
 import { keyMoments, momentLabel, type KeyMoment, type MomentPly } from './moments';
 import { buildLine } from './line';
@@ -28,6 +28,9 @@ import { openLine, type LineView } from './line-view';
 import { openAnalysis } from './analysis-view';
 import { play, cueFor } from '../train/sound';
 import { gameHref } from './route';
+import { explainInput, explainMoreButton, factsFrom, runExplainMore } from './explain-more';
+import { shareMoment } from './moment-card';
+
 import { graphSvg, icon, scrollMoveIntoList, summary } from './viewer-parts';
 
 interface Ply extends ListPly {
@@ -109,7 +112,7 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
     <div class="vw-top">
       <a class="link" href="#games" id="vw-back">← All games</a>
       <h1 class="vw-title"><span class="res res-${game.outcome}">${resultWord}</span> vs ${esc(game.opp)} <span class="mut">(${int(game.oppRating)})</span></h1>
-      <p class="small mut">${esc(game.opening)} · ${esc(game.timeClass)} ${esc(game.control)} · you were ${game.color} · ${esc(date)} · <a href="${esc(game.url)}" target="_blank" rel="noopener">Open on ${game.source === 'lichess' ? 'Lichess' : 'chess.com'}</a></p>
+      <p class="small mut">${esc(game.opening)} · ${esc(game.timeClass)} ${esc(game.control)} · you were ${game.color} · ${esc(date)}${game.url ? ` · <a href="${esc(game.url)}" target="_blank" rel="noopener">Open on ${game.source === 'lichess' ? 'Lichess' : 'chess.com'}</a>` : ''}</p>
     </div>
     <div class="vw-main">
       <div class="vw-boardcol">
@@ -253,13 +256,38 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
     const ideas = ideaLines({ ...p, critical: p.time.kind === 'critical' }, plies[p.ply + 1], mine);
     const better = !ideas && BAD.has(p.grade) && r.best ? ` <span class="mut">Better was</span> <strong class="mono">${esc(r.best)}</strong>.` : '';
     const km = moments.find((k) => k.ply === p.ply);
+    const white = (cp: number) => (p.ply % 2 === 0 ? cp : -cp);
+    const more = mine && BAD.has(p.grade) && r.best ? explainInput({
+      fen: p.before, color: game.color, moveNo: Math.floor(p.ply / 2) + 1, played: p.san, best: r.best,
+      line: r.pv.slice(0, 8), cpBefore: white(r.cpBefore), cpAfter: white(r.cpAfter), facts: factsFrom(ideas),
+    }) : null;
     el.innerHTML = `${km ? `<p class="km-why">${esc(momentLabel(km))}</p>` : ''}<p class="now-head">${chip(p.grade)} <strong>${who}: <span class="mono">${num} ${esc(p.san)}</span></strong> <span class="mut">${esc(info.name.toLowerCase())}.</span>${better}</p>
       <p class="small mut">Evaluation ${evalText(p.ply % 2 === 0 ? r.cpBefore : -r.cpBefore)} → ${evalText(p.ply % 2 === 0 ? r.cpAfter : -r.cpAfter)} (White’s view)${took ? ` · ${took}` : ''}${r.clock !== null ? ` · ${esc(clockText(r.clock))} left` : ''}</p>
       ${ideas}
       ${noteHtml}
       ${r.pv.length && BAD.has(p.grade) ? `<p class="small">Engine line: <span class="mono">${esc(r.pv.slice(0, 6).join(' '))}</span></p>` : ''}
-      <div class="now-acts">${mine && BAD.has(p.grade) && r.bestFrom ? '<button type="button" id="vw-retry">Retry this move</button>' : ''}${explainFor(p) ? '<button type="button" class="ghost" id="vw-explain">Explain</button>' : ''}</div>`;
+      <div class="now-acts">${mine && BAD.has(p.grade) && r.bestFrom ? '<button type="button" id="vw-retry">Retry this move</button>' : ''}${explainFor(p) ? '<button type="button" class="ghost" id="vw-explain">Explain</button>' : ''}${more ? explainMoreButton() : ''}${km && mine ? '<button type="button" class="ghost" id="vw-share">Share this moment</button>' : ''}</div>`;
     el.querySelector('#vw-retry')?.addEventListener('click', () => void retry(p));
+    if (more) el.querySelector('#vw-more')?.addEventListener('click', () => void runExplainMore(el, more));
+    el.querySelector('#vw-share')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget as HTMLButtonElement;
+      btn.disabled = true;
+      try {
+        const msg = await shareMoment({
+          fen: p.before, orientation: game.color, played: [p.from, p.to],
+          best: r.bestFrom && r.bestTo ? [r.bestFrom, r.bestTo] : null,
+          title: `${num} ${p.san}: ${info.name.toLowerCase()}`,
+          lines: [r.best ? `The engine wanted ${r.best}.` : '', `Evaluation ${evalText(white(r.cpBefore))} → ${evalText(white(r.cpAfter))}.`].filter(Boolean),
+          who: game.source === 'lichess' ? 'Lichess' : 'chess.com', site: `${game.timeClass} ${game.control}`,
+        }, `${import.meta.env.BASE_URL}cm/${pieceSprite()}`, `${location.origin}/`);
+        if (msg) ctx.root.querySelector('#vw-now')?.insertAdjacentHTML('beforeend', `<p class="small mut" role="status">${esc(msg)}</p>`);
+      } catch (err) {
+        console.error('Moment card failed', err);
+        ctx.root.querySelector('#vw-now')?.insertAdjacentHTML('beforeend', '<p class="small err" role="status">Couldn’t make the image in this browser.</p>');
+      } finally {
+        btn.disabled = false;
+      }
+    });
     el.querySelector('#vw-explain')?.addEventListener('click', () => explain(p));
   };
 

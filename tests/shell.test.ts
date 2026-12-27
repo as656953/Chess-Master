@@ -3,7 +3,7 @@ import { goTarget, isAppRoute, notFoundPage } from '../src/shell';
 
 describe('isAppRoute', () => {
   it('knows the start screen, the tabs with their sub-routes, and the year in chess', () => {
-    for (const h of ['', '#', '#report', '#report?tc=rapid', '#train', '#train/cards', '#games', '#games/abc123', '#games/abc123/14', '#wrapped']) {
+    for (const h of ['', '#', '#report', '#report?tc=rapid', '#train', '#train/cards', '#games', '#games/abc123', '#games/abc123/14', '#wrapped', '#today']) {
       expect(isAppRoute(h), h).toBe(true);
     }
   });
@@ -19,6 +19,7 @@ describe('goTarget', () => {
     expect(goTarget('r')).toBe('#report');
     expect(goTarget('g')).toBe('#games');
     expect(goTarget('t')).toBe('#train');
+    expect(goTarget('d')).toBe('#today');
     expect(goTarget('x')).toBeNull();
   });
 });

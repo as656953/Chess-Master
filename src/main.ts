@@ -9,8 +9,8 @@ import './account/account.css';
 import './wrapped/wrapped.css';
 import type { Game, Source } from './types';
 import { deepReview, history, loadGames, pickForReview, recentPlayers, rememberPlayer, forgetPlayer, LICHESS_MAX, type Loaded, type Review } from './pipeline';
-import { isStale, timeAgo, type PlayerEntry } from './players';
-import { renderReport, reviewProgressHtml, header, SITE_NAME } from './report/render';
+import { isStale } from './players';
+import { renderReport, reviewProgressHtml, header } from './report/render';
 import { fillCompare, revealTc, tcView, type ReviewEntry } from './report/tc-view';
 import { gamesFor, hashTab, viewFor } from './report/timecontrol';
 import { renderTrain, ensureDeck, refreshDueBadge } from './train/view';
@@ -18,7 +18,6 @@ import { leaveTrain } from './train/drills';
 import { leaveViewer, renderViewer } from './review/viewer';
 import { parseGamesRoute } from './review/route';
 import { applyBoardPrefs, bindSettings } from './review/settings';
-import { boardHtml } from './report/board';
 import { createBrowserEngine } from './engine/browser';
 import type { UciEngine } from './engine/uci';
 import { UserNotFoundError, SiteError, checkUsername } from './ingest/common';
@@ -29,7 +28,7 @@ import { initObservability } from './observe';
 import { ACCOUNTS, currentAccount, initAccounts, onAccount } from './account/session';
 import { installSync } from './account/sync';
 import { accountPageFor, renderAccountPage, type AccountPage } from './account/views';
-import { cardLines, parseShareHash, shareReport } from './report/share';
+import { cardLines, parseShareHash, shareChallenge, shareReport } from './report/share';
 import { pickHabits, headline } from './report/habits';
 import { leaveWrapped, renderWrapped, wrappedBanner } from './wrapped/view';
 import { buildWrapped, wrappedSeason } from './wrapped/stats';
@@ -39,6 +38,16 @@ import { fairPlaySummary } from './fairplay/status';
 import { fairPlayNote } from './fairplay/view';
 import { showFlaggedGames } from './review/games-view';
 import { bindPlayerMenu, fillFooter, installShortcuts, isAppRoute, notFoundPage, siteHeader } from './shell';
+import { renderLanding } from './landing';
+import { endTour, maybeTour } from './tour/tour';
+import { DEMO_NAME, DEMO_SITE, demoBanner, inDemoSession, isDemo, loadDemo, setDemoSession } from './demo/demo';
+import { renderToday } from './today/view';
+import { renderScout } from './scout/view';
+import { bindUpsell } from './account/upsell';
+import { track } from './observe';
+import { readVisit, touchVisit } from './today/visit';
+import { markActiveDay } from './train/state';
+import { mainRating } from './train/view';
 
 const app = document.getElementById('app') as HTMLElement;
 let engine: UciEngine | null = null;
@@ -67,6 +76,19 @@ function showPage(id: PageId) {
   });
 }
 
+/** Scout an opponent, over whatever was on screen; "Back" returns to it. */
+function showScout() {
+  leaveTrain();
+  leaveViewer();
+  leaveWrapped();
+  gamesShown = '';
+  app.innerHTML = `${siteHeader()}<main id="scout-root"></main>`;
+  window.scrollTo({ top: 0 });
+  renderScout(document.getElementById('scout-root') as HTMLElement, current?.site ?? readPrefs().site, () => {
+    if (current) { history_replace('report'); show(current.site, current.name, current.games); } else landing();
+  });
+}
+
 /** Account and Pricing, over whatever was on screen; "Back" returns to it. */
 let leaveAccount: (() => void) | null = null;
 function showAccount(page: AccountPage) {
@@ -87,6 +109,8 @@ function showAccount(page: AccountPage) {
 }
 
 window.addEventListener('hashchange', () => {
+  // the tour belongs to the report: leaving it counts as seen
+  if (hashTab(location.hash) !== '#report' && location.hash !== '') endTour();
   const acct = ACCOUNTS ? accountPageFor(location.hash) : null;
   if (acct) { showAccount(acct); return; }
   leaveAccount?.();
@@ -100,10 +124,12 @@ window.addEventListener('hashchange', () => {
     void start(shared.site, shared.name, false);
     return;
   }
+  if (location.hash === '#demo') { void startDemo(); return; }
+  if (location.hash === '#scout') { showScout(); return; }
   if (!isAppRoute(location.hash)) { notFound(); return; }
   if (current) { show(current.site, current.name, current.games); return; }
   // no player on screen yet (the app was opened on Account, About…): a report/train/games link resumes the last one
-  if (/^#(report|train|games|wrapped)/.test(location.hash)) void boot();
+  if (/^#(report|train|games|wrapped|today)/.test(location.hash)) void boot();
   else landing();
 });
 
@@ -117,103 +143,62 @@ function notFound() {
   window.scrollTo({ top: 0 });
 }
 
-const DEMO_FEN = 'r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P4/2PBPN2/PP1N1PPP/R1BQ1RK1 w - - 0 8';
-
-function landing(error = '') {
+/** The start screen. `notFound` offers the other site when a username wasn't found. */
+function landing(error = '', missing?: { site: Source; name: string }) {
   leaveTrain();
   leaveViewer();
   leaveWrapped();
   current = null;
   stopEngine();
+  endTour();
+  setDemoSession(false);
   if (location.hash) history_replace('');
   const last = readPrefs();
-  const season = wrappedSeason();
-  app.innerHTML = `${siteHeader()}
-  <main class="band landing"><div class="wrap hero">
-    <div>
-      <h1>Find the habits that cost you games.</h1>
-      <p class="lead">Type your username. We read your whole game history, check your recent games with Stockfish right here in your browser, and show you the three things worth fixing, with your own positions.</p>
-      <form id="go" class="go" novalidate>
-        <fieldset class="site"><legend class="sr">Site</legend>
-          <label><input type="radio" name="site" value="chesscom" ${last.site !== 'lichess' ? 'checked' : ''}><span>chess.com</span></label>
-          <label><input type="radio" name="site" value="lichess" ${last.site === 'lichess' ? 'checked' : ''}><span>Lichess</span></label>
-        </fieldset>
-        <label for="username" class="sr">Username</label>
-        <div class="row"><input id="username" name="username" autocomplete="username" spellcheck="false" autocapitalize="off" required placeholder="Your username" value="${esc(last.name)}"><button type="submit">Analyze my games</button></div>
-        <p class="err" role="alert">${esc(error)}</p>
-        ${season ? `<p class="small"><button type="button" class="link" id="go-wrapped">New: see your ${season} in chess →</button></p>` : ''}
-      </form>
-      <div id="recent" class="recent"></div>
-      ${ACCOUNTS ? '<p class="small"><a href="#account">Sign in</a> to keep your training in sync across devices (Pro).</p>' : ''}
-      <p class="small mut">Free. No sign-up. Your games are public on chess.com and Lichess; nothing is stored anywhere but this browser.</p>
-    </div>
-    <div class="demo">${boardHtml(DEMO_FEN, 'white', { played: ['d2', 'f1'], best: ['e3', 'e4'] }, 'Example position')}</div>
-  </div></main>`;
-  const form = document.getElementById('go') as HTMLFormElement;
-  /** The site and a valid username from the form, or null after showing why not. */
-  const chosen = (): { site: Source; name: string } | null => {
-    const fd = new FormData(form);
-    const site: Source = fd.get('site') === 'lichess' ? 'lichess' : 'chesscom';
-    const name = String(fd.get('username') ?? '').trim();
-    try {
-      checkUsername(name);
-    } catch (err) {
-      (form.querySelector('.err') as HTMLElement).textContent = (err as Error).message;
-      return null;
-    }
-    return { site, name };
-  };
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const c = chosen();
-    if (c) open(c.site, c.name);
+  renderLanding(app, {
+    error, notFound: missing, last, season: wrappedSeason(),
+    onOpen: (site, name, opts) => {
+      if (opts?.wrapped) history_replace('wrapped');
+      open(site, name);
+    },
+    recent: async () => (await recentPlayers(last)).filter((p) => validName(p.name)),
+    onForget: async (p) => {
+      await forgetPlayer(p.site, p.name);
+      if (readPrefs().name.toLowerCase() === p.name.toLowerCase()) writePrefs({ site: p.site, name: '' });
+    },
   });
-  document.getElementById('go-wrapped')?.addEventListener('click', () => {
-    const c = chosen();
-    if (!c) { (document.getElementById('username') as HTMLInputElement).focus(); return; }
-    history_replace('wrapped');
-    open(c.site, c.name);
-  });
-  (document.getElementById('username') as HTMLInputElement).focus();
-  void fillRecent(last);
 }
 
 /** Open a player chosen on the start screen. */
 function open(site: Source, name: string) {
   writePrefs({ site, name });
   setPicking(false);
+  setDemoSession(false);
   void start(site, name, false);
 }
 
-/** "Continue" cards for players already saved in this browser. */
-async function fillRecent(last: Prefs) {
-  const list = (await recentPlayers(last)).filter((p) => validName(p.name));
-  const slot = document.getElementById('recent');
-  if (!slot?.isConnected || !list.length) return;
-  slot.innerHTML = `<h2 class="recent-h">Continue where you left off</h2>
-    <ul class="players">${list.map((p, i) => playerCard(p, i)).join('')}</ul>`;
-  slot.querySelectorAll<HTMLButtonElement>('[data-open]').forEach((b) => b.addEventListener('click', () => {
-    const p = list[Number(b.dataset.open)];
-    open(p.site, p.name);
-  }));
-  slot.querySelectorAll<HTMLButtonElement>('[data-rm]').forEach((b) => b.addEventListener('click', async () => {
-    const p = list[Number(b.dataset.rm)];
-    if (!confirm(`Remove ${p.name} from this browser? Their saved games, review and training progress will be deleted.`)) return;
-    await forgetPlayer(p.site, p.name);
-    if (readPrefs().name.toLowerCase() === p.name.toLowerCase()) writePrefs({ site: p.site, name: '' });
-    slot.innerHTML = '';
-    void fillRecent(readPrefs());
-  }));
-}
-
-function playerCard(p: PlayerEntry, i: number): string {
-  return `<li class="player">
-    <button type="button" class="player-open" data-open="${i}">
-      <strong>${esc(p.name)}</strong>
-      <span class="small mut">${SITE_NAME[p.site]} · ${int(p.games)} games · updated ${timeAgo(p.fetchedAt)}</span>
-    </button>
-    <button type="button" class="ghost player-rm" data-rm="${i}" aria-label="Remove ${esc(p.name)} and their saved data">Remove</button>
-  </li>`;
+/** The example report: bundled games and review, nothing fetched from a chess site. */
+async function startDemo() {
+  const id = ++runId;
+  leaveTrain();
+  leaveViewer();
+  leaveWrapped();
+  setDemoSession(true);
+  if (!current || !isDemo(current.site, current.name)) {
+    app.innerHTML = `${siteHeader()}<main class="band"><div class="wrap narrow"><h2>Opening the example report</h2>
+      <div class="progress" role="status" aria-live="polite"><div class="track"><i style="width:40%"></i></div><p class="small mut">Real games from one chess.com player, names removed.</p></div></div></main>`;
+  }
+  let games: Game[];
+  try {
+    games = current && isDemo(current.site, current.name) ? current.games : await loadDemo();
+  } catch (e) {
+    if (id !== runId) return;
+    console.error('Example report unavailable', e);
+    landing('The example report couldn’t load. Check your connection and try again.');
+    return;
+  }
+  if (id !== runId) return;
+  if (!isAppRoute(location.hash) || location.hash === '#demo' || location.hash === '') history_replace('report');
+  void show(DEMO_SITE, DEMO_NAME, games);
 }
 
 function validName(name: string): boolean {
@@ -257,7 +242,7 @@ async function start(site: Source, name: string, refresh: boolean) {
     console.error('Fetching games failed', e);
     const msg = e instanceof UserNotFoundError || e instanceof SiteError ? e.message
       : 'Couldn’t reach the site. Check your connection and try again.';
-    landing(msg);
+    landing(msg, e instanceof UserNotFoundError ? { site, name } : undefined);
     return;
   }
   if (id !== runId) return;
@@ -266,6 +251,10 @@ async function start(site: Source, name: string, refresh: boolean) {
     return;
   }
   void rememberPlayer(site, name, loaded);
+  const seen = await touchVisit(site, name).catch((e) => { console.warn('Visit time unavailable', e); return null; });
+  if (id !== runId) return;
+  // a new visit by a returning player opens on Today; a first visit (and a reload) opens on the report
+  if (seen?.returning && (location.hash === '' || location.hash === '#')) history_replace('today');
   const shown = show(site, name, loaded.games);
   void fairPlayCheck(id, site, name, loaded.games, false);
   await shown;
@@ -382,6 +371,29 @@ function show(site: Source, name: string, games: Game[]): Promise<void> | undefi
   const sameView = samePlayer && onTrain;
   current = { site, name, games, reviews: samePlayer && current ? current.reviews : new Map(), flagged: samePlayer && current ? current.flagged : new Set() };
   const id = runId;
+  if (location.hash === '#today') {
+    const all = history(games);
+    const mainTc = all.mainTimeClass;
+    shownTc = null;
+    wantedTc = mainTc;
+    const main = current.reviews.get(mainTc);
+    const pending = main?.games === games.length ? undefined : ensureReview(id, site, name, games, mainTc, mainTc);
+    leaveTrain();
+    leaveViewer();
+    leaveWrapped();
+    gamesShown = '';
+    app.innerHTML = `<main>${header({ site, name, h: all }, 'today')}<div id="today-root"></div></main>`;
+    bindHeader(site, name);
+    window.scrollTo({ top: 0 });
+    if (!samePlayer || !document.getElementById('today-root')) track('today_viewed');
+    void readVisit(site, name).then((visit) => renderToday({
+      site, name, h: all, games, visit,
+      review: current?.name === name ? current.reviews.get(mainTc)?.review ?? null : null,
+      root: document.getElementById('today-root') as HTMLElement,
+      isCurrent: () => id === runId && location.hash === '#today' && current?.name === name,
+    })).catch((e) => console.error('Today screen failed', e));
+    return pending;
+  }
   if (location.hash === '#wrapped') {
     const all = history(games);
     const mainTc = all.mainTimeClass;
@@ -425,7 +437,10 @@ function show(site: Source, name: string, games: Game[]): Promise<void> | undefi
       flagged: () => (current?.name === name ? current.flagged : new Set<string>()),
     };
     const game = gamesRoute.view === 'game' ? games.find((g) => g.id === gamesRoute.id) : undefined;
-    if (game && gamesRoute.view === 'game') void renderViewer(gctx, game, gamesRoute.ply, () => { location.hash = '#games'; });
+    if (game && gamesRoute.view === 'game') {
+      void renderViewer(gctx, game, gamesRoute.ply, () => { location.hash = '#games'; });
+      void markActiveDay(site, name, mainRating(all)).catch((e) => console.warn('Streak day not saved', e));
+    }
     else void renderGames(gctx);
     return pending;
   }
@@ -475,13 +490,20 @@ function show(site: Source, name: string, games: Game[]): Promise<void> | undefi
   bindJumps();
   bindShare(site, name, view.h, view.review);
   bindFairPlay(site, name);
+  bindUpsell();
+  if (!samePlayer) track('report_viewed');
   revealTc();
   void fillCompare(() => id === runId, site, name, games, v.tc, current.reviews);
+  maybeTour();
   return pending;
 }
 
 /** The report's Share button: a card image in the report's look, plus a link that opens this report. */
 function bindShare(site: Source, name: string, h: ReturnType<typeof history>, review: Review | null) {
+  document.getElementById('challenge')?.addEventListener('click', async () => {
+    const msg = await shareChallenge(headline(pickHabits(h, review?.patterns ?? null, 3, review?.think ?? null)));
+    if (msg) toast(msg);
+  });
   const btn = document.getElementById('share') as HTMLButtonElement | null;
   btn?.addEventListener('click', async () => {
     const tt = h.timeTrouble[h.mainTimeClass];
@@ -580,8 +602,18 @@ function bindHeader(site: Source, name: string) {
       show(current.site, current.name, current.games);
     });
   }
-  document.getElementById('refresh')?.addEventListener('click', () => void start(site, name, true));
+  if (isDemo(site, name)) markDemo();
+  else document.getElementById('refresh')?.addEventListener('click', () => void start(site, name, true));
   document.getElementById('restart')?.addEventListener('click', () => { setPicking(true); history_replace(''); landing(); });
+}
+
+/** The example report: a banner under the header, and nothing that would ask a chess site about it. */
+function markDemo() {
+  document.getElementById('refresh')?.remove();
+  document.getElementById('share')?.remove();
+  document.getElementById('challenge')?.remove();
+  document.querySelector('header.top')?.insertAdjacentHTML('afterend', demoBanner());
+  document.getElementById('demo-own')?.addEventListener('click', () => { setPicking(true); landing(); });
 }
 
 function history_replace(hash: string) {
@@ -633,9 +665,13 @@ async function boot() {
     void start(shared.site, shared.name, false);
     return;
   }
+  if (location.hash === '#demo') { void startDemo(); return; }
+  if (location.hash === '#scout') { showScout(); return; }
   if (!isAppRoute(location.hash)) { notFound(); return; }
+  // reloaded (or came back from About) while looking at the example report
+  if (location.hash && inDemoSession()) { void startDemo(); return; }
   const last = readPrefs();
-  if ((hashTab(location.hash) === '#report' || location.hash === '#wrapped' || location.hash.startsWith('#train') || location.hash.startsWith('#games')) && validName(last.name)) {
+  if ((hashTab(location.hash) === '#report' || location.hash === '#wrapped' || location.hash === '#today' || location.hash.startsWith('#train') || location.hash.startsWith('#games')) && validName(last.name)) {
     void start(last.site, last.name, false);
     return;
   }
