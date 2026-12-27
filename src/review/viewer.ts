@@ -30,6 +30,9 @@ import { play, cueFor } from '../train/sound';
 import { gameHref } from './route';
 import { explainInput, explainMoreButton, factsFrom, runExplainMore } from './explain-more';
 import { shareMoment } from './moment-card';
+import { EMPTY, type Annotations } from '../train/annotate';
+import { loadVariations, removeVariation, saveVariation, storeVariations, type Variation } from './variations';
+import { copyText, downloadText, guessMatches, lichessAnalysisUrl, pgnFilename } from './export';
 
 import { graphSvg, icon, scrollMoveIntoList, summary } from './viewer-parts';
 
@@ -38,6 +41,7 @@ interface Ply extends ListPly {
   captured?: string;
   from: string;
   to: string;
+  promotion?: string;
   before: string;
   after: string;
   row: MoveRow | null;
@@ -68,7 +72,7 @@ function readPlies(game: Game, moves: readonly MoveRow[] | null, book: Book): Pl
   const forced = forcedPlies(hist.map((h) => h.before));
   const inBook = bookDepth(book, hist.map((h) => h.san));
   return hist.map((h, i) => ({
-    ply: i, san: h.san, flags: h.flags, captured: h.captured, from: h.from, to: h.to, before: h.before, after: h.after,
+    ply: i, san: h.san, flags: h.flags, captured: h.captured, from: h.from, to: h.to, promotion: h.promotion, before: h.before, after: h.after,
     row: moves?.[i] ?? null, grade: grades[i] ?? null, book: i < inBook, forced: forced[i], time: times[i],
   }));
 }
@@ -86,12 +90,15 @@ function sideTabs(open: SideTab, tabs: [SideTab, string, string][]): string {
     ${tabs.map(([id, , html]) => `<div class="vw-panel" role="tabpanel" id="vp-${id}" aria-labelledby="vt-${id}"${id === open ? '' : ' hidden'}>${html}</div>`).join('')}`;
 }
 
-const SHORTCUTS = '<dl class="keys-list"><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Previous / next move</dd><dt><kbd>Home</kbd> <kbd>End</kbd></dt><dd>Start / end of the game</dd><dt><kbd>F</kbd></dt><dd>Flip the board</dd><dt><kbd>?</kbd></dt><dd>Show these keys</dd></dl>';
+const DRAW_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 20l1.2-4.4L15.6 5.2a2 2 0 012.8 0l.4.4a2 2 0 010 2.8L8.4 18.8 4 20z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+
+const SHORTCUTS = '<dl class="keys-list"><dt><kbd>←</kbd> <kbd>→</kbd> or <kbd>K</kbd> <kbd>J</kbd></dt><dd>Previous / next move</dd><dt>Right-drag</dt><dd>Draw an arrow (hold Shift for red, Alt for blue, both for orange)</dd><dt>Right-click</dt><dd>Circle a square; click the board to clear</dd><dt><kbd>Home</kbd> <kbd>End</kbd></dt><dd>Start / end of the game</dd><dt><kbd>F</kbd></dt><dd>Flip the board</dd><dt><kbd>?</kbd></dt><dd>Show these keys</dd></dl>';
 
 export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number | null, back: () => void): Promise<void> {
   leaveViewer();
   const token = claimView(ctx);
-  const [review, book] = await Promise.all([storedReview(ctx.site, ctx.name, game), loadBook()]);
+  const [review, book, savedVars] = await Promise.all([storedReview(ctx.site, ctx.name, game), loadBook(), loadVariations(ctx.site, ctx.name, game.id)]);
+  let vars: Variation[] = savedVars;
   if (!alive(ctx, token)) return;
   const plies = readPlies(game, review?.moves ?? null, book);
   const fast = fastFor(game.timeClass);
@@ -126,15 +133,21 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
           <button type="button" class="ghost" data-go="next" aria-label="Next move">${icon('next')}</button>
           <button type="button" class="ghost" data-go="last" aria-label="End of the game">${icon('last')}</button>
           <button type="button" class="ghost" id="vw-analyze" aria-label="Analyze from this position" aria-pressed="false">${icon('analyze')}</button>
+          <button type="button" class="ghost" id="vw-draw" aria-label="Draw arrows" aria-pressed="false" title="Draw arrows and circles (or right-click and drag)">${DRAW_ICON}</button>
           <button type="button" class="ghost vw-wide" id="vw-flip" aria-label="Flip the board">${icon('flip')}</button>
           <button type="button" class="ghost vw-wide" id="vw-keys" aria-label="Keyboard shortcuts" aria-expanded="false">?</button>
           <button type="button" class="ghost vw-wide" id="vw-set" aria-label="Board settings" aria-expanded="false">${GEAR_ICON}</button>
-          <button type="button" class="ghost vw-narrow" id="vw-more" aria-label="More" aria-expanded="false" aria-controls="vw-more-list">${MORE_ICON}</button>
+          <button type="button" class="ghost" id="vw-more" aria-label="More" aria-expanded="false" aria-controls="vw-more-list">${MORE_ICON}</button>
         </div>
         <div class="vw-more-list" id="vw-more-list" hidden>
-          <button type="button" class="pm-item" data-more="vw-flip">Flip the board</button>
-          <button type="button" class="pm-item pm-keys" data-more="vw-keys">Keyboard shortcuts</button>
-          <button type="button" class="pm-item" data-more="vw-set">Board settings</button>
+          <button type="button" class="pm-item" id="vw-guess" aria-pressed="false">Guess the move</button>
+          <button type="button" class="pm-item" data-act="pgn">Copy PGN</button>
+          <button type="button" class="pm-item" data-act="fen">Copy position (FEN)</button>
+          <button type="button" class="pm-item" data-act="download">Download PGN</button>
+          ${game.url ? '<a class="pm-item" id="vw-lichess" href="https://lichess.org/analysis" target="_blank" rel="noopener">Open this position on Lichess</a>' : ''}
+          <button type="button" class="pm-item pm-narrow" data-more="vw-flip">Flip the board</button>
+          <button type="button" class="pm-item pm-keys pm-narrow" data-more="vw-keys">Keyboard shortcuts</button>
+          <button type="button" class="pm-item pm-narrow" data-more="vw-set">Board settings</button>
         </div>
         <div id="vw-keys-box" class="keys-box" hidden>${SHORTCUTS}</div>
         <form id="vw-set-box" class="keys-box settings" hidden onsubmit="return false">${settingsPanel()}</form>
@@ -146,25 +159,35 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
           <button type="button" id="vw-review">Review this game</button>
           <div id="vw-review-p" class="progress" hidden><div class="track"><i style="width:2%"></i></div></div></div>`}
         ${review ? sideTabs(moments.length ? 'moments' : 'moves', [
-          ['moves', 'Moves', moveList(plies)],
+          ['moves', 'Moves', `<div id="vw-mlist">${moveList(plies, vars)}</div>`],
           ['moments', '<span class="km-long">Key moments</span><span class="km-short">Moments</span>', `<div id="vw-coach-slot">${coachBar(moments, filter, learnable.length)}</div>`],
           ['grades', 'Grades', summary(game, plies, ctx.name)],
-        ]) : moveList(plies)}
+        ]) : `<div id="vw-mlist">${moveList(plies, vars)}</div>`}
       </aside>
       <div class="vw-charts">${review ? graphSvg(wp, plies) : ''}${timesChart(plies)}</div>
     </div>
   </div></section>`;
 
   const boardEl = ctx.root.querySelector('#vw-board') as HTMLElement;
-  const board = createBoard(boardEl, START, game.color);
-  board.disable();
   let cur = Math.min(plies.length - 1, Math.max(-1, startPly ?? -1));
+  /** the player's own arrows and circles, kept per move while this game is open */
+  const marks = new Map<number, Annotations>();
+  const board = createBoard(boardEl, START, game.color, {
+    keepAnnotations: true,
+    onAnnotate: (a) => { if (!line) marks.set(cur, a); },
+  });
+  board.disable();
+  /** Guess the move: hide what comes next and wait for the player's try */
+  let guess = false;
+  let guessGen = 0;
 
   /** Explain's line or free analysis: whatever is on the board instead of the game */
   let line: LineView | null = null;
   const myColor = game.color === 'white' ? 'w' : 'b';
 
   const show = async (i: number, animate: boolean) => {
+    guessGen++;
+    if (guess) board.disable();
     // any move through the game closes an open engine line
     line?.close();
     line = null;
@@ -180,8 +203,9 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
     await board.setFen(p ? p.after : START, animate);
     board.clearMarks();
     if (p) board.highlight(p.from, p.to);
-    if (p?.grade && BAD.has(p.grade) && p.row?.bestFrom && p.row.bestTo) board.arrow(p.row.bestFrom, p.row.bestTo, 'good');
-    ctx.root.querySelectorAll('.mv-b').forEach((b) => b.classList.toggle('on', Number((b as HTMLElement).dataset.ply) === cur));
+    if (!guess && p?.grade && BAD.has(p.grade) && p.row?.bestFrom && p.row.bestTo) board.arrow(p.row.bestFrom, p.row.bestTo, 'good');
+    board.annotations.set(marks.get(cur) ?? EMPTY);
+    markList();
     scrollMoveIntoList(ctx.root.querySelector(`.mv-b[data-ply="${cur}"]`));
     const tx = ((cur + 0.5) / Math.max(1, plies.length)) * CHART_W;
     const tcursor = ctx.root.querySelector('#vw-tcursor');
@@ -202,6 +226,60 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
     nowPanel(p);
     coachState();
     history.replaceState(null, '', gameHref(game.id, cur >= 0 ? cur : null));
+    const lichess = ctx.root.querySelector<HTMLAnchorElement>('#vw-lichess');
+    if (lichess) lichess.href = lichessAnalysisUrl(p ? p.after : START);
+    if (guess) void guessWait();
+  };
+
+  /** Highlight the current move; in Guess mode hide the moves still to come. */
+  const markList = () => {
+    ctx.root.querySelectorAll<HTMLElement>('.mv-b').forEach((b) => {
+      const ply = Number(b.dataset.ply);
+      b.classList.toggle('on', ply === cur);
+      b.classList.toggle('ahead', ply > cur);
+    });
+  };
+
+  /** Redraw the move list after a saved line changes. */
+  const refreshList = () => {
+    const el = ctx.root.querySelector('#vw-mlist');
+    if (el) el.innerHTML = moveList(plies, vars);
+    markList();
+  };
+
+  const guessWait = async () => {
+    const g = ++guessGen;
+    if (!guess || line || cur >= plies.length - 1) return;
+    const next = plies[cur + 1];
+    let uci: string;
+    try {
+      uci = await board.awaitMove({ free: true });
+    } catch {
+      return; // board gone
+    }
+    if (g !== guessGen || !guess) return;
+    if (guessMatches(uci, next)) {
+      await show(cur + 1, false);
+      board.feedback(next.to, true);
+      return;
+    }
+    board.feedback(uci.slice(2, 4), false);
+    ctx.root.querySelector('#vw-guess-msg')?.replaceChildren('Not the game move. Try again, or press → to see it.');
+    await new Promise((r) => setTimeout(r, 650));
+    if (g !== guessGen || !guess) return;
+    const p = cur >= 0 ? plies[cur] : null;
+    await board.setFen(p ? p.after : START, false);
+    board.clearMarks();
+    if (p) board.highlight(p.from, p.to);
+    void guessWait();
+  };
+
+  const setGuess = (on: boolean) => {
+    guess = on;
+    ctx.root.querySelector('.viewer-band')?.classList.toggle('guessing', on);
+    ctx.root.querySelector('#vw-guess')?.setAttribute('aria-pressed', String(on));
+    if (!on) { guessGen++; board.disable(); }
+    void show(cur, false);
   };
 
   /** "Key moment 2 of 5", and Previous / Next only where there is one to go to. */
@@ -240,6 +318,13 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
 
   const nowPanel = (p: Ply | null) => {
     const el = ctx.root.querySelector('#vw-now') as HTMLElement;
+    if (guess) {
+      const turn = (cur + 1) % 2 === 0 ? 'White' : 'Black';
+      el.innerHTML = cur >= plies.length - 1
+        ? '<p><strong>Guess the move</strong></p><p class="small mut">That was the last move of the game.</p>'
+        : `<p><strong>Guess the move</strong></p><p>${turn} to play. What came next in the game?</p><p class="small mut" id="vw-guess-msg" role="status"></p>`;
+      return;
+    }
     if (!p) { el.innerHTML = '<p class="small mut">Start position. Use → or the buttons to step through.</p>'; return; }
     const r = p.row;
     const who = (p.ply % 2 === 0) === (game.color === 'white') ? 'You' : esc(game.opp);
@@ -268,7 +353,7 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
       ${r.pv.length && BAD.has(p.grade) ? `<p class="small">Engine line: <span class="mono">${esc(r.pv.slice(0, 6).join(' '))}</span></p>` : ''}
       <div class="now-acts">${mine && BAD.has(p.grade) && r.bestFrom ? '<button type="button" id="vw-retry">Retry this move</button>' : ''}${explainFor(p) ? '<button type="button" class="ghost" id="vw-explain">Explain</button>' : ''}${more ? explainMoreButton() : ''}${km && mine ? '<button type="button" class="ghost" id="vw-share">Share this moment</button>' : ''}</div>`;
     el.querySelector('#vw-retry')?.addEventListener('click', () => void retry(p));
-    if (more) el.querySelector('#vw-more')?.addEventListener('click', () => void runExplainMore(el, more));
+    if (more) el.querySelector('#vw-xmore')?.addEventListener('click', () => void runExplainMore(el, more));
     el.querySelector('#vw-share')?.addEventListener('click', async (e) => {
       const btn = e.currentTarget as HTMLButtonElement;
       btn.disabled = true;
@@ -322,9 +407,12 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
   };
 
   /** Free analysis from the position on the board; the eval bar follows the live engine. */
-  const analyze = () => {
+  const analyze = (saved?: Variation) => {
     if (line) { void show(cur, false); return; }
+    if (guess) setGuess(false);
     const p = cur >= 0 ? plies[cur] : null;
+    const id = saved?.id ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    const from = cur;
     const bar = ctx.root.querySelector('#vw-bar') as HTMLElement | null;
     const barText = ctx.root.querySelector('#vw-bar-t');
     line = openAnalysis({
@@ -339,6 +427,12 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
         if (barText) barText.textContent = evalText(white);
       },
       onBack: () => void show(cur, false),
+      initial: saved?.sans,
+      onChange: (sans) => {
+        vars = saveVariation(vars, { id, ply: from, sans, at: Date.now() });
+        void storeVariations(ctx.site, ctx.name, game.id, vars);
+        refreshList();
+      },
     });
     ctx.root.querySelector('#vw-analyze')?.setAttribute('aria-pressed', 'true');
   };
@@ -381,7 +475,23 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
     else if (where === 'next') void show(cur + 1, true);
   };
   ctx.root.querySelectorAll<HTMLButtonElement>('[data-go]').forEach((b) => b.addEventListener('click', () => go(b.dataset.go!)));
-  ctx.root.querySelectorAll<HTMLButtonElement>('.mv-b').forEach((b) => b.addEventListener('click', () => void show(Number(b.dataset.ply), false)));
+  // one listener for the move list: it's redrawn when a saved line changes
+  ctx.root.querySelector('.vw-side')?.addEventListener('click', (e) => {
+    const t = e.target as Element;
+    const mv = t.closest<HTMLElement>('.mv-b');
+    if (mv) { void show(Number(mv.dataset.ply), false); return; }
+    const del = t.closest<HTMLElement>('[data-var-del]');
+    if (del) {
+      vars = removeVariation(vars, del.dataset.varDel!);
+      void storeVariations(ctx.site, ctx.name, game.id, vars);
+      if (line) void show(cur, false);
+      refreshList();
+      return;
+    }
+    const open = t.closest<HTMLElement>('[data-var]');
+    const v = open && vars.find((x) => x.id === open.dataset.var);
+    if (v) void show(v.ply, false).then(() => analyze(v));
+  });
   ctx.root.querySelector('.vw-tchart')?.addEventListener('click', (e) => {
     const rect = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
     void show(Math.floor(((e as MouseEvent).clientX - rect.left) / rect.width * plies.length), false);
@@ -438,7 +548,28 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
     ctx.root.querySelector('#vw-set')?.setAttribute('aria-expanded', 'true');
   }));
   ctx.root.querySelector('#vw-flip')?.addEventListener('click', () => void flip());
-  ctx.root.querySelector('#vw-analyze')?.addEventListener('click', analyze);
+  ctx.root.querySelector('#vw-analyze')?.addEventListener('click', () => analyze());
+  const drawBtn = ctx.root.querySelector('#vw-draw') as HTMLButtonElement;
+  drawBtn.addEventListener('click', () => {
+    const on = !board.annotations.drawMode;
+    board.annotations.setDrawMode(on);
+    drawBtn.setAttribute('aria-pressed', String(on));
+  });
+  ctx.root.querySelector('#vw-guess')?.addEventListener('click', () => { setMore(false); setGuess(!guess); });
+  const status = (msg: string) => {
+    const now = ctx.root.querySelector('#vw-now');
+    now?.querySelector('.vw-status')?.remove();
+    now?.insertAdjacentHTML('beforeend', `<p class="small mut vw-status" role="status">${esc(msg)}</p>`);
+  };
+  moreList.querySelectorAll<HTMLButtonElement>('[data-act]').forEach((b) => b.addEventListener('click', async () => {
+    setMore(false);
+    const fen = cur >= 0 ? plies[cur].after : START;
+    if (b.dataset.act === 'download') { downloadText(pgnFilename(game), game.pgn); return; }
+    const text = b.dataset.act === 'pgn' ? game.pgn : fen;
+    const ok = await copyText(text);
+    status(ok ? (b.dataset.act === 'pgn' ? 'PGN copied.' : 'Position copied.') : 'Couldn’t copy in this browser.');
+  }));
+  ctx.root.querySelector('#vw-lichess')?.addEventListener('click', () => setMore(false));
   const flip = async () => { await board.flip(); ctx.root.querySelector('.vw-boardrow')?.classList.toggle('flipped'); };
   ctx.root.querySelector('#vw-back')?.addEventListener('click', (e) => { e.preventDefault(); back(); });
   ctx.root.querySelector('#vw-review')?.addEventListener('click', async (e) => {
@@ -467,6 +598,7 @@ export async function renderViewer(ctx: TrainCtx, game: Game, startPly: number |
     if (line?.key(e)) { e.preventDefault(); return; }
     const map: Record<string, () => void> = {
       ArrowLeft: () => go('prev'), ArrowRight: () => go('next'), Home: () => go('first'), End: () => go('last'),
+      k: () => go('prev'), j: () => go('next'),
       f: () => void flip(), F: () => void flip(), '?': toggleKeys,
     };
     const fn = map[e.key];

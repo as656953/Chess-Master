@@ -29,7 +29,7 @@ export function explainInput(i: ExplainInput): ExplainInput | null {
 export const canExplainMore = (): boolean => ACCOUNTS;
 
 export function explainMoreButton(): string {
-  return ACCOUNTS ? '<button type="button" class="ghost" id="vw-more">Explain more</button>' : '';
+  return ACCOUNTS ? '<button type="button" class="ghost" id="vw-xmore">Explain more</button>' : '';
 }
 
 /** Ask for the explanation and show it under the move; every outcome ends in a plain sentence and a next step. */

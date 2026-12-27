@@ -29,6 +29,24 @@ export interface AnalysisOpts {
   /** the eval bar, from White's side; null while thinking */
   setEval: (white: number | null) => void;
   onBack: () => void;
+  /** a saved line to reopen (SAN from the start position) */
+  initial?: readonly string[];
+  /** hears the line after every change, so the viewer can save it */
+  onChange?: (sans: string[]) => void;
+}
+
+/** Replay a saved SAN line from `fen`; stops at the first move that no longer fits. */
+function replay(fen: string, sans: readonly string[]): SideLine {
+  let s = sideLineStart(fen);
+  for (const san of sans) {
+    const c = new Chess(fenAt(s));
+    let m;
+    try { m = c.move(san); } catch { break; }
+    const next = addMove(s, `${m.from}${m.to}${m.promotion ?? ''}`);
+    if (!next) break;
+    s = next;
+  }
+  return s;
 }
 
 export function openAnalysis(o: AnalysisOpts): AnalysisView {
@@ -56,7 +74,16 @@ export function openAnalysis(o: AnalysisOpts): AnalysisView {
       + `<p class="small mut an-depth">Depth ${depth}${depth < DEPTHS.at(-1)! ? ', going deeper' : ''}</p>`;
   };
 
+  let lastSaved = (o.initial ?? []).join(' ');
+  const changed = () => {
+    const sans = s.moves.map((m) => m.san);
+    if (sans.join(' ') === lastSaved) return;
+    lastSaved = sans.join(' ');
+    o.onChange?.(sans);
+  };
+
   const render = () => {
+    changed();
     const moves = [`<button type="button" class="ln-mv${s.cursor === -1 ? ' on' : ''}" data-cur="-1">Start</button>`,
       ...s.moves.map((m, i) => `<button type="button" class="ln-mv${i === s.cursor ? ' on' : ''}" data-cur="${i}"><span class="mono">${esc(m.san)}</span></button>`)].join('');
     o.panel.innerHTML = `<div class="vw-line vw-an" role="region" aria-label="Analysis">
@@ -162,7 +189,10 @@ export function openAnalysis(o: AnalysisOpts): AnalysisView {
   };
 
   o.board.clearMarks();
-  void o.board.setFen(o.startFen, false).then(() => {
+  if (o.initial?.length) s = replay(o.startFen, o.initial);
+  void o.board.setFen(fenAt(s), false).then(() => {
+    const m = s.moves[s.cursor];
+    if (m) o.board.highlight(m.uci.slice(0, 2), m.uci.slice(2, 4));
     render();
     void analyse();
     void listen();

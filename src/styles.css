@@ -300,6 +300,22 @@ a:visited { color: #d7d8bd; }
 .play-board .cm-chessboard .arrow-success .arrow-line { stroke: var(--best); }
 .play-board .cm-chessboard .arrow-danger .arrow-head { fill: var(--bad); }
 .play-board .cm-chessboard .arrow-danger .arrow-line { stroke: var(--bad); }
+/* the player's own arrows and circles (src/train/annotate.ts): move-grade colors, like the sites' annotations */
+.play-board .cm-chessboard .ann-arrow .arrow-line { stroke-linecap: round; opacity: .8; }
+.play-board .cm-chessboard .ann-arrow .arrow-head { opacity: .9; }
+.play-board .cm-chessboard .ann-g .arrow-line { stroke: var(--ok); } .play-board .cm-chessboard .ann-g .arrow-head { fill: var(--ok); }
+.play-board .cm-chessboard .ann-r .arrow-line { stroke: var(--bad); } .play-board .cm-chessboard .ann-r .arrow-head { fill: var(--bad); }
+.play-board .cm-chessboard .ann-b .arrow-line { stroke: var(--best); } .play-board .cm-chessboard .ann-b .arrow-head { fill: var(--best); }
+.play-board .cm-chessboard .ann-o .arrow-line { stroke: var(--mistake); } .play-board .cm-chessboard .ann-o .arrow-head { fill: var(--mistake); }
+.play-board .cm-chessboard .ann-preview .arrow-line { stroke: var(--ok); opacity: .45; } .play-board .cm-chessboard .ann-preview .arrow-head { fill: var(--ok); opacity: .45; }
+.play-board .cm-chessboard .markers .marker.ann-circle { fill: none; stroke-width: 3.5px; opacity: .9; }
+.play-board .cm-chessboard .markers .marker.ann-circle.ann-g { stroke: var(--ok); }
+.play-board .cm-chessboard .markers .marker.ann-circle.ann-r { stroke: var(--bad); }
+.play-board .cm-chessboard .markers .marker.ann-circle.ann-b { stroke: var(--best); }
+.play-board .cm-chessboard .markers .marker.ann-circle.ann-o { stroke: var(--mistake); }
+/* Draw mode (touch): one finger draws, so the page must not scroll under it */
+.play-board.draw-mode, .draw-mode .cm-chessboard { touch-action: none; }
+.play-board.draw-mode { outline: 2px dashed var(--ok); outline-offset: 3px; }
 .drill-side { background: var(--panel); }
 .panel .bars { color: var(--acc); }
 .panel .bars .bar:last-child i { background: var(--bad); }
