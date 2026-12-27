@@ -2,6 +2,7 @@
 import type { ThinkProfile, StripMove } from '../stats/think';
 import { gameHref } from '../review/route';
 import { esc } from './format';
+import { term } from './toc';
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const secs = (s: number) => (s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : `${Math.round(s)}s`);
@@ -53,7 +54,7 @@ export function thinkSection(p: ThinkProfile | undefined): string {
   if (!p) return '';
   const summary = thinkSummary(p);
   if (!summary.length) {
-    return `<section class="band" id="think"><div class="wrap"><h2>Where your time went</h2>
+    return `<section class="band" id="think"><div class="wrap"><h2 data-toc="Clock Sense">Where your time went</h2>
       <p class="mut">Your reviewed games don’t carry enough clock data to split your thinking time. Daily games have no clock.</p></div></section>`;
   }
   const strips = pickStrips(p);
@@ -65,12 +66,12 @@ export function thinkSection(p: ThinkProfile | undefined): string {
     [String(p.slowRoutine), `long thinks (${p.fast * 3}s+) on routine moves`],
   ];
   return `<section class="band" id="think"><div class="wrap">
-    <h2>Clock Sense: where your time went</h2>
+    <h2 data-toc="Clock Sense">Clock Sense: where your time went</h2>
     ${summary.map((s, i) => `<p class="${i === 0 ? 'lead' : ''}">${esc(s)}</p>`).join('')}
     <div class="figs think-figs">${figs.map(([n, l]) => `<div class="fig"><div class="n">${esc(n)}</div><div class="small mut">${esc(l)}</div></div>`).join('')}</div>
     <div class="rule-box"><strong>Your time rule</strong><p>${esc(budgetRule(p))}</p></div>
     <h3>Your games, move by move</h3>
-    <p class="small mut legend think-legend"><span><i class="k-critical"></i>Critical (only one move held)</span><span><i class="k-normal"></i>Normal</span><span><i class="k-routine"></i>Routine</span><span><i class="err-dot"></i>Mistake or blunder</span><span>Bar height = time spent</span></p>
+    <p class="small mut legend think-legend"><span><i class="k-critical"></i>${term('Critical', 'A move where only one move kept the position. These deserve your time; routine moves don’t.')}</span><span><i class="k-normal"></i>Normal</span><span><i class="k-routine"></i>Routine</span><span><i class="err-dot"></i>Mistake or blunder</span><span>Bar height = time spent</span></p>
     <div class="strips">${strips.map((g) => `<figure class="strip-fig">${strip(g.moves, cap)}<figcaption class="small"><a href="${esc(gameHref(g.id))}">Step through this game</a> · ${g.moves.length} of your moves</figcaption></figure>`).join('')}</div>
   </div></section>`;
 }

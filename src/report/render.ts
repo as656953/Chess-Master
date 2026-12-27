@@ -16,6 +16,7 @@ import { explainMoment } from './explain';
 import { esc, int, monthYear, pawns, clockText, plural } from './format';
 import { thinkSection } from './think';
 import { ALL, tcHref, tcLabel, type TcChoice, type TcOption } from './timecontrol';
+import { term } from './toc';
 
 export const SITE_NAME: Record<Source, string> = { chesscom: 'chess.com', lichess: 'Lichess' };
 
@@ -109,7 +110,7 @@ function figures({ h, review, fairPlay }: Ctx): string {
     const p = review.patterns;
     figs.push([String(p.thrown), `won positions (+3) not won, last ${p.games} games`, p.thrown / p.games >= 0.15]);
   }
-  return `<section class="band alt"><div class="wrap"><h2>Your record</h2><div class="figs">${figs.map(([n, l, a]) =>
+  return `<section class="band alt"><div class="wrap"><h2 data-toc="Record">Your record</h2><div class="figs">${figs.map(([n, l, a]) =>
     `<div class="fig"><div class="n ${a ? 'a' : ''}">${esc(n)}</div><div class="small mut">${esc(l)}</div></div>`).join('')}</div>${fairPlay ?? ''}</div></section>`;
 }
 
@@ -167,9 +168,9 @@ function leaks({ patterns: p }: Review): string {
   const maxRate = Math.max(...phases.map((x) => p.byPhase[x]!.blunderRate), 1);
   const capt = Object.entries(p.blundersAllowingCapture).sort((a, b) => b[1] - a[1]);
   return `<section class="band"><div class="wrap">
-    <h2>Where the points leak</h2>
+    <h2 data-toc="Points leak">Where the points leak</h2>
     <div class="grid2">
-      <div><h3>Average loss per move by clock left</h3><p class="small mut">Last ${p.games} games. Lower is better; 100 ≈ a pawn thrown away per move.</p>
+      <div><h3>${term('Average loss per move', 'How much of a pawn you give away per move, on average, compared with the engine’s best (centipawns: 100 = one pawn). Lower is better.')} by clock left</h3><p class="small mut">Last ${p.games} games. Lower is better; 100 ≈ a pawn thrown away per move.</p>
         <div class="bars neutral">${clockRows.map((b) => bar(labels[b], p.byClock[b].acpl as number, maxAcpl, String(Math.round(p.byClock[b].acpl as number)), b === worst ? 'worst' : '')).join('')}</div>
         ${worst ? `<p class="small">Costliest: <strong>${esc(labels[worst].toLowerCase())}</strong> on your clock.</p>` : ''}
         ${p.avgClockAfterMove15 !== null ? `<p class="small">After move 15 you have ${clockText(p.avgClockAfterMove15)} left on average.</p>` : ''}</div>
@@ -185,8 +186,8 @@ function moments({ review }: Ctx): string {
     return `<section class="band alt"><div class="wrap"><h2>No clear blunders held up</h2><p>The deeper check didn't confirm any single game-losing move in your last ${review!.patterns.games} games. Your points go elsewhere: see the habits below.</p></div></section>`;
   }
   return `<section class="band alt" id="moments"><div class="wrap">
-    <h2>${ms.length} moments that decided games</h2>
-    <p class="mut">Red is the move you played, blue the engine's move, drawn from your side. Each held up under a deeper engine check before it was shown.</p>
+    <h2 data-toc="Moments">${ms.length} moments that decided games</h2>
+    <p class="mut">Red is the move you played, blue the engine's move, drawn from your side. Each one is ${term('verified', 'Checked twice: found at depth 12, then confirmed by a deeper depth-18 search. A move that doesn’t hold up isn’t shown.')}.</p>
     <div class="film">${ms.map((m) => `<article class="frame">
       ${boardHtml(m.move.fen, m.game.color, { played: [m.move.from, m.move.to], best: m.bestFrom ? [m.bestFrom, m.bestTo] : null }, `Position before move ${m.move.moveNo}`)}
       <div class="mv"><span class="grade grade-blunder" title="Blunder"><span aria-hidden="true">??</span><span class="sr">Blunder</span></span><span class="tag p">You: <span class="mono">${m.move.moveNo}${m.game.color === 'black' ? '…' : '.'} ${esc(m.move.san)}</span></span>${m.best ? `<span class="tag b">Better: <span class="mono">${esc(m.best)}</span></span>` : ''}</div>
@@ -197,10 +198,21 @@ function moments({ review }: Ctx): string {
     </article>`).join('')}</div></div></section>`;
 }
 
+/** One line before the table: the best and the weakest opening, so a scan takes a second. */
+function openingsSummary(rows: History['openings']): string {
+  if (rows.length < 2) return '';
+  const best = rows.reduce((a, b) => (b.score > a.score ? b : a));
+  const worst = rows.reduce((a, b) => (b.score < a.score ? b : a));
+  if (best === worst) return '';
+  return `<p class="lead">Best: <strong>${esc(best.name)}</strong> as ${best.color} (${best.score}%). Weakest: <strong>${esc(worst.name)}</strong> as ${worst.color} (${worst.score}%)${worst.score < 45 ? ` <a class="act" href="${esc(routeHref({ kind: 'learn', family: worst.name, color: worst.color }))}">Learn it</a>` : ''}.</p>`;
+}
+
 function openings(h: History): string {
   const rows = h.openings.slice(0, 14);
   if (!rows.length) return '';
-  return `<section class="band alt"><div class="wrap"><h2>Your openings</h2>
+  return `<section class="band alt"><div class="wrap"><h2 data-toc="Openings">Your openings</h2>
+    ${openingsSummary(rows)}
+    <details class="more-box"><summary>All ${rows.length} openings, with scores</summary>
     <p class="small mut">Lines with at least 15 games. 50% is par.</p>
     <div class="scroll-x"><table><thead><tr><th>Opening</th><th>As</th><th>Games</th><th>Score</th><th><span class="sr">Action</span></th></tr></thead><tbody>
     ${rows.map((o) => {
@@ -208,7 +220,7 @@ function openings(h: History): string {
       const drill = o.score < 45 ? `<a class="act" href="${esc(routeHref({ kind: 'learn', family: o.name, color: o.color }))}">Learn it</a>` : '';
       return `<tr><td>${esc(o.name)}</td><td>${o.color}</td><td class="num">${o.n}</td><td class="num">${o.score}%<span class="meter ${cls}"><i style="width:${o.score}%"></i></span></td><td>${drill}</td></tr>`;
     }).join('')}
-    </tbody></table></div>
+    </tbody></table></div></details>
     <p class="small">Against stronger players (50+ points) you score ${h.ratingGap.vsHigher.score}%; against similar ratings, ${h.ratingGap.vsSimilar.score}%. After a loss you score ${h.tilt.afterLoss.score}%, after a win ${h.tilt.afterWin.score}%.</p>
   </div></section>`;
 }

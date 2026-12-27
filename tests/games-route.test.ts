@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseGamesRoute, gameHref } from '../src/review/route';
-import { filterGames, DEFAULT_FILTER } from '../src/review/filters';
+import { filterGames, DEFAULT_FILTER, filterToQuery, filterFromQuery } from '../src/review/filters';
 import type { Game } from '../src/types';
 
 describe('games routes', () => {
@@ -47,5 +47,46 @@ describe('filterGames', () => {
   it('keeps only games against opponents with an official verdict', () => {
     expect(filterGames(games, { ...DEFAULT_FILTER, flagged: true }, new Set(['magnus'])).map((x) => x.id)).toEqual(['3']);
     expect(filterGames(games, { ...DEFAULT_FILTER, flagged: true }).map((x) => x.id)).toEqual([]);
+  });
+});
+
+describe('more filters (v0.8)', () => {
+  const DAY = 86_400_000;
+  const now = 400 * DAY;
+  const games = [
+    g('a', { end: now - 5 * DAY, oppRating: 1300 }),
+    g('b', { end: now - 60 * DAY, oppRating: 1210 }),
+    g('c', { end: now - 200 * DAY, oppRating: 1100 }),
+  ];
+  const extra = { now, reviewed: new Set(['a', 'b']), blunders: new Set(['b']) };
+  it('period: last 30 days, last 90 days', () => {
+    expect(filterGames(games, { ...DEFAULT_FILTER, period: '30d' }, new Set(), extra).map((x) => x.id)).toEqual(['a']);
+    expect(filterGames(games, { ...DEFAULT_FILTER, period: '90d' }, new Set(), extra).map((x) => x.id)).toEqual(['a', 'b']);
+  });
+  it('opponent strength, by the report’s 50-point band', () => {
+    expect(filterGames(games, { ...DEFAULT_FILTER, opp: 'higher' }, new Set(), extra).map((x) => x.id)).toEqual(['a']);
+    expect(filterGames(games, { ...DEFAULT_FILTER, opp: 'similar' }, new Set(), extra).map((x) => x.id)).toEqual(['b']);
+    expect(filterGames(games, { ...DEFAULT_FILTER, opp: 'lower' }, new Set(), extra).map((x) => x.id)).toEqual(['c']);
+  });
+  it('reviewed games, and games with a blunder of yours', () => {
+    expect(filterGames(games, { ...DEFAULT_FILTER, review: 'reviewed' }, new Set(), extra).map((x) => x.id)).toEqual(['a', 'b']);
+    expect(filterGames(games, { ...DEFAULT_FILTER, review: 'blunder' }, new Set(), extra).map((x) => x.id)).toEqual(['b']);
+  });
+});
+
+describe('filter in the address', () => {
+  it('round-trips through the query string and leaves defaults out', () => {
+    const f = { ...DEFAULT_FILTER, result: 'L' as const, query: 'caro kann', period: '90d' as const };
+    const q = filterToQuery(f);
+    expect(q).toBe('r=L&q=caro+kann&p=90d');
+    expect(filterFromQuery(q, ['blitz'])).toEqual(f);
+    expect(filterToQuery(DEFAULT_FILTER)).toBe('');
+  });
+  it('drops anything invalid', () => {
+    expect(filterFromQuery('r=X&c=green&tc=hyper&p=1y&o=gm&v=all&q=' + 'x'.repeat(100), ['blitz']))
+      .toEqual({ ...DEFAULT_FILTER, query: 'x'.repeat(60) });
+  });
+  it('the games route accepts a filtered list', () => {
+    expect(parseGamesRoute('#games?r=L')).toEqual({ view: 'list', query: 'r=L' });
   });
 });

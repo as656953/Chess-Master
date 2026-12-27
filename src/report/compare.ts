@@ -80,7 +80,7 @@ export function compareSection(rows: readonly CompareRow[], current: string): st
   ];
   const cur = (r: CompareRow) => (r.timeClass === current ? ' class="cmp-cur"' : '');
   return `<section class="band alt" id="compare"><div class="wrap">
-    <h2>How you play by time control</h2>
+    <h2 data-toc="By time control">How you play by time control</h2>
     <p class="small mut">From your reviewed games in each (at least ${MIN_COMPARE_GAMES}). Thinking times split moves by how much they mattered: on a critical move only one move held, a routine one was obvious.</p>
     <div class="scroll-x"><table class="cmp"><thead><tr><th><span class="sr">Measure</span></th>${rows.map((r) =>
       `<th scope="col"${cur(r)}>${esc(tcLabel(r.timeClass))}<span class="small mut cmp-n">${int(r.games)} games</span></th>`).join('')}</tr></thead>

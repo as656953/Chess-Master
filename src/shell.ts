@@ -5,6 +5,7 @@
 import { ACCOUNTS } from './account/session';
 import { LEGAL } from './legal';
 import { esc } from './report/format';
+import { paletteButton } from './palette/view';
 
 /** The favicon's board-and-flag mark, drawn inline so it follows the page's colours exactly. */
 const MARK = '<svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><rect x="8" y="8" width="24" height="24" fill="#ebecd0"/><rect x="32" y="8" width="24" height="24" fill="#739552"/><rect x="8" y="32" width="24" height="24" fill="#739552"/><rect x="32" y="32" width="24" height="24" fill="#ebecd0"/><path d="M38 14v36" stroke="#1c1e16" stroke-width="3.6" stroke-linecap="round"/><path d="M39.5 15h14l-4 5.5 4 5.5h-14z" fill="#fa412d"/></svg>';
@@ -37,7 +38,7 @@ const CHEVRON = '<svg class="pm-chev" viewBox="0 0 24 24" width="16" height="16"
 
 /** The player menu: one button with the player's name; everything about the session lives behind it. */
 export function playerMenu(name: string, meta: string): string {
-  return `<div class="pmenu">
+  return `<div class="top-acts">${paletteButton()}<div class="pmenu">
     <button type="button" class="ghost pm-btn" id="pm-btn" aria-expanded="false" aria-controls="pm-list"><span class="pm-name">${esc(name)}</span>${CHEVRON}</button>
     <div class="pm-list" id="pm-list" hidden>
       <p class="pm-meta small mut">${meta}</p>
@@ -48,7 +49,7 @@ export function playerMenu(name: string, meta: string): string {
       <button type="button" class="pm-item pm-keys" data-keys>Keyboard shortcuts</button>
       ${ACCOUNTS ? '<a class="pm-item" href="#account" id="acct-btn">Sign in</a><a class="pm-item" href="#pricing">Pricing</a>' : ''}
     </div>
-  </div>`;
+  </div></div>`;
 }
 
 /** Open and close the player menu: its button, Escape, and a click anywhere else. */
@@ -108,6 +109,7 @@ export function notFoundPage(hasPlayer: boolean): string {
 // ---------------------------------------------------------------- keyboard shortcuts
 
 const GLOBAL_KEYS: [string, string][] = [
+  ['<kbd>⌘</kbd> <kbd>K</kbd> or <kbd>/</kbd>', 'Search games, or go anywhere'],
   ['<kbd>g</kbd> <kbd>d</kbd>', 'Go to Today'],
   ['<kbd>g</kbd> <kbd>r</kbd>', 'Go to Report'],
   ['<kbd>g</kbd> <kbd>g</kbd>', 'Go to Games'],
@@ -115,7 +117,8 @@ const GLOBAL_KEYS: [string, string][] = [
   ['<kbd>?</kbd>', 'Show these keys'],
 ];
 const VIEWER_KEYS: [string, string][] = [
-  ['<kbd>←</kbd> <kbd>→</kbd>', 'Previous / next move'],
+  ['<kbd>←</kbd> <kbd>→</kbd> or <kbd>K</kbd> <kbd>J</kbd>', 'Previous / next move'],
+  ['Right-drag / right-click', 'Draw an arrow / circle a square (Shift red, Alt blue)'],
   ['<kbd>Home</kbd> <kbd>End</kbd>', 'Start / end of the game'],
   ['<kbd>F</kbd>', 'Flip the board'],
 ];
