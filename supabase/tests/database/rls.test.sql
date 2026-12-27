@@ -1,6 +1,6 @@
 -- Row level security for accounts, sync and Pro. Run: npx supabase test db
 begin;
-select plan(18);
+select plan(19);
 
 -- two people: A pays for Pro, B is free
 insert into auth.users (id, email, aud, role)
@@ -24,6 +24,7 @@ select throws_ok($$ insert into public.entitlements (user_id, plan, status) valu
 select throws_ok($$ select * from public.rate_limits $$, '42501', null, 'rate limits are invisible to users');
 select throws_ok($$ select public.hit_rate_limit('11111111-1111-1111-1111-111111111111', 'x', 1, interval '1 minute') $$, '42501', null, 'users cannot call the rate limiter');
 select throws_ok($$ select public.use_meter('11111111-1111-1111-1111-111111111111', 'x', 1, interval '1 minute') $$, '42501', null, 'users cannot call the explain meter');
+select throws_ok($$ select public.refund_meter('11111111-1111-1111-1111-111111111111', 'x') $$, '42501', null, 'users cannot refund the explain meter');
 select lives_ok($$ insert into public.email_prefs (user_id, weekly) values ('11111111-1111-1111-1111-111111111111', true) $$, 'A can opt in to the weekly email');
 select throws_ok($$ update public.email_prefs set last_sent_at = now() $$, '42501', null, 'send times belong to the server');
 

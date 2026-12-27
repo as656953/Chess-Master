@@ -32,6 +32,12 @@ export default {
       return json({ error: pro.data ? 'That’s today’s explanations used. More tomorrow.' : 'That’s this week’s free explanations used.', limit: true, pro: !!pro.data }, 429);
     }
 
+    // only a delivered explanation counts: give the use back on a refusal or a failure
+    const refund = async () => {
+      const r = await ctx.supabaseAdmin.rpc('refund_meter', { p_user: user.id, p_bucket: meter.bucket });
+      if (r.error) console.error('[explain:refund]', r.error);
+    };
+
     try {
       const client = new Anthropic(); // reads ANTHROPIC_API_KEY
       const res = await client.beta.messages.create({
@@ -44,11 +50,18 @@ export default {
         system: SYSTEM_PROMPT,
         messages: [{ role: 'user', content: buildPrompt(input) }],
       });
-      if (res.stop_reason === 'refusal') return fail(422, 'No explanation for this one. Try another moment.');
+      if (res.stop_reason === 'refusal') {
+        await refund();
+        return fail(422, 'No explanation for this one. Try another moment.');
+      }
       const text = res.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n').trim();
-      if (!text) return internal('explain:empty', res.stop_reason);
+      if (!text) {
+        await refund();
+        return internal('explain:empty', res.stop_reason);
+      }
       return json({ text, left: left.data, max: meter.max, pro: !!pro.data });
     } catch (e) {
+      await refund();
       if (e instanceof Anthropic.RateLimitError) return fail(503, 'Explanations are busy right now. Try again in a minute.');
       return internal('explain:claude', e);
     }
