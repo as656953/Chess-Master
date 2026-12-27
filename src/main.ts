@@ -33,7 +33,7 @@ import { cardLines, parseShareHash, shareChallenge, shareReport } from './report
 import { pickHabits, headline } from './report/habits';
 import { leaveWrapped, renderWrapped, wrappedBanner } from './wrapped/view';
 import { buildWrapped, wrappedSeason } from './wrapped/stats';
-import { renderGames } from './review/games-view';
+import { renderGames, shownQuery } from './review/games-view';
 import { checkOpponents, knownFlags } from './fairplay/lookup';
 import { fairPlaySummary } from './fairplay/status';
 import { fairPlayNote } from './fairplay/view';
@@ -425,7 +425,9 @@ function show(site: Source, name: string, games: Game[]): Promise<void> | undefi
     // a review finishing in the background mustn't yank someone out of the game they're stepping through;
     // navigating to another game or to the list (a different key) always renders
     const key = gamesRoute.view === 'list' ? 'list' : gamesRoute.id;
-    if (samePlayer && key === gamesShown && document.querySelector('.vw-main, .drill, .glist')) return pending;
+    // a filtered address (#games?r=L) that differs from the list on screen must render; our own replaceState doesn't
+    const sameList = gamesRoute.view !== 'list' || (gamesRoute.query ?? '') === (shownQuery() ?? '');
+    if (samePlayer && key === gamesShown && sameList && document.querySelector('.vw-main, .drill, .glist')) return pending;
     gamesShown = key;
     leaveTrain();
     leaveViewer();

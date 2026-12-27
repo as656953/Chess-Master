@@ -60,6 +60,8 @@ export function mergeTrainState(a: TrainState, b: TrainState): TrainState {
       scores: byKey([...a.pause.scores, ...b.pause.scores], (s) => `${s.day}|${s.pct}`, (x) => x),
     },
     ...(today ? { today } : {}),
+    // the later earn-back day wins, so a second device can't win back a second day on the same date
+    ...(a.earnedBack || b.earnedBack ? { earnedBack: [a.earnedBack ?? '', b.earnedBack ?? ''].sort().at(-1)! } : {}),
   };
 }
 

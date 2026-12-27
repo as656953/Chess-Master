@@ -140,3 +140,11 @@ describe('weekly email', () => {
     expect(weeklyEmail({ ...base, state: { ...base.state, days: ['2026-12-01'] } }).subject).toBe('2 cards waiting: ten minutes keeps the streak alive');
   });
 });
+
+describe('earn-back day across devices (regression)', () => {
+  it('keeps the later day, so a second device can’t win back another day on the same date', () => {
+    const m = mergeTrainState(state({ earnedBack: '2026-12-20' }), state({ earnedBack: '2026-12-27' }));
+    expect(m.earnedBack).toBe('2026-12-27');
+    expect('earnedBack' in mergeTrainState(state({}), state({}))).toBe(false);
+  });
+});

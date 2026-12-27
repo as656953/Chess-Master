@@ -48,3 +48,18 @@ describe('your data', () => {
     expect(exportFilename(new Date('2026-12-27T10:00:00Z'))).toBe('chess-coach-data-2026-12-27.json');
   });
 });
+
+describe('your data: failures are reported (regression)', () => {
+  it('delete throws when IndexedDB fails instead of claiming success', async () => {
+    const real = globalThis.indexedDB;
+    resetStoreForTests();
+    Object.assign(globalThis, { indexedDB: { open: () => { throw new Error('blocked'); } } });
+    try {
+      await expect(deleteAllLocalData()).rejects.toThrow();
+      await expect(exportAllData()).rejects.toThrow();
+    } finally {
+      Object.assign(globalThis, { indexedDB: real });
+      resetStoreForTests();
+    }
+  });
+});

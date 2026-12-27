@@ -26,6 +26,8 @@ export interface TrainState {
   pause: { seen: string[]; scores: { day: string; pct: number }[] };
   /** positions trained today, for the daily goal ring */
   today?: { day: string; done: number };
+  /** the day a lost streak was last won back: at most one a day */
+  earnedBack?: string;
 }
 
 /** Positions a day for the goal ring: about one short session. */
@@ -173,7 +175,9 @@ export function earnBackOffer(days: readonly string[], now = new Date()): EarnBa
 }
 
 /** With today's double goal reached, the broken day counts again; otherwise the days come back unchanged. */
-export function applyEarnBack(days: readonly string[], doneToday: number, now = new Date()): readonly string[] {
+export function applyEarnBack(days: readonly string[], doneToday: number, now = new Date(), lastEarnBack?: string): readonly string[] {
+  // one double goal wins back one day: a second session the same day doesn't erase an older break too
+  if (lastEarnBack === todayKey(now)) return days;
   const offer = earnBackOffer(days, now);
   return offer && doneToday >= DAILY_GOAL * 2 ? [...days, offer.missed] : days;
 }

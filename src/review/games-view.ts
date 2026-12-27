@@ -15,6 +15,9 @@ const PAGE = 50;
 /** The filter survives going into a game and back. */
 let filter: GameFilter = { ...DEFAULT_FILTER };
 let shown = PAGE;
+/** the filter the list on screen shows, as its address query; the router compares it with the hash */
+let onScreen: string | null = null;
+export const shownQuery = (): string | null => onScreen;
 
 /** Open the list on games against flagged opponents only (the report's "See these games"). */
 export function showFlaggedGames(): void {
@@ -79,6 +82,7 @@ export async function renderGames(ctx: TrainCtx): Promise<void> {
   /** keep the address in step without a navigation (no hashchange, no re-render) */
   const syncUrl = () => {
     const q = filterToQuery(filter);
+    onScreen = q;
     const want = q ? `#games?${q}` : '#games';
     if (location.hash !== want) history.replaceState(null, '', want);
   };

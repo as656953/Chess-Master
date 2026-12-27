@@ -44,11 +44,14 @@ export function variationsAfter(list: readonly Variation[]): Map<number, Variati
   return m;
 }
 
-const key = (site: string, name: string, gameId: string) => `var:${site}:${name.toLowerCase()}:${gameId}`;
+/** Under the player's prefix, so removing the player deletes them too (pipeline.ts forgetPlayer). */
+const key = (site: string, name: string, gameId: string) => `${site}:${name.toLowerCase()}:var:${gameId}`;
+/** where the first v0.8 build kept them */
+const oldKey = (site: string, name: string, gameId: string) => `var:${site}:${name.toLowerCase()}:${gameId}`;
 
 export async function loadVariations(site: string, name: string, gameId: string): Promise<Variation[]> {
   try {
-    const v = await getItem<Variation[]>(key(site, name, gameId));
+    const v = (await getItem<Variation[]>(key(site, name, gameId))) ?? (await getItem<Variation[]>(oldKey(site, name, gameId)));
     return Array.isArray(v) ? v.filter((x) => x && typeof x.id === 'string' && Number.isInteger(x.ply) && Array.isArray(x.sans)) : [];
   } catch (e) {
     console.warn('Could not read saved lines', e);

@@ -1,6 +1,6 @@
 /** Your accuracy per reviewed game, read once per player and game count (personal records, the weekly recap). */
 import type { Game, Source } from '../types';
-import { storedReviews } from '../pipeline';
+import { reviewRevision, storedReviews } from '../pipeline';
 import { gameAccuracy } from '../engine/accuracy';
 import { personalRecords, type PersonalRecord } from './records';
 import { esc } from '../report/format';
@@ -8,7 +8,7 @@ import { esc } from '../report/format';
 let cache: { key: string; map: Promise<Map<string, number>> } | null = null;
 
 export function accuracyByGame(site: Source, name: string, games: readonly Game[]): Promise<Map<string, number>> {
-  const key = `${site}:${name.toLowerCase()}:${games.length}`;
+  const key = `${site}:${name.toLowerCase()}:${games.length}:${reviewRevision()}`;
   if (cache?.key === key) return cache.map;
   const map = storedReviews(site, name, games).then((reviews) => {
     const m = new Map<string, number>();

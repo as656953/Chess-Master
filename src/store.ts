@@ -34,6 +34,22 @@ function open(): Promise<IDBDatabase> {
   return conn;
 }
 
+/**
+ * For "Your data": every key and value of a store, and clearing one, without the soft failure, so the page never
+ * says "downloaded" or "deleted" when IndexedDB didn't do it.
+ */
+export async function dumpStoreStrict(store: StoreName): Promise<Record<string, unknown>> {
+  const [keys, values] = await Promise.all([
+    tx(store, 'readonly', (s) => s.getAllKeys()),
+    tx(store, 'readonly', (s) => s.getAll()),
+  ]);
+  return Object.fromEntries(keys.map((k, i) => [String(k), values[i]]));
+}
+
+export async function clearStoreStrict(store: StoreName): Promise<void> {
+  await tx(store, 'readwrite', (s) => s.clear());
+}
+
 /** Test hook: forget the cached connection (tests swap the IndexedDB factory between cases). */
 export function resetStoreForTests(): void {
   conn = null;

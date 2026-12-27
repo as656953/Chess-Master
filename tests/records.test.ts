@@ -86,3 +86,14 @@ describe('goal projection', () => {
     expect(parseGoal('nope')).toBeNull();
   });
 });
+
+describe('fastest win (regression)', () => {
+  it('ignores a resignation after a move or two, and wins on time', () => {
+    const games = [
+      g({ id: 'quit', end: 1, plies: 2, how: 'resigned' }),
+      g({ id: 'flag', end: 2, plies: 24, how: 'timeout' }),
+      g({ id: 'real', end: 3, plies: 41, how: 'checkmated' }),
+    ];
+    expect(personalRecords(games, 'blitz', new Map()).find((r) => r.kind === 'fastest')).toMatchObject({ gameId: 'real', value: 21 });
+  });
+});

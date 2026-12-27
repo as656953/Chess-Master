@@ -147,7 +147,10 @@ export async function forgetPlayer(site: Source, name: string): Promise<void> {
     deletePrefix(k, { exact: true }),
     deletePrefix(`${k}:`),
     deletePrefix(reviewPrefix(site, name), { store: 'reviews' }),
+    // saved lines from before they moved under the player's prefix
+    deletePrefix(`var:${site}:${name.toLowerCase()}:`),
   ]);
+  try { localStorage.removeItem(`cc:goal:${site}:${name.toLowerCase()}`); } catch { /* storage unavailable */ }
   forgetLiveTrain(site, name);
   const list = parsePlayers(await getItem<unknown>(PLAYERS_KEY));
   await setItem(PLAYERS_KEY, removePlayer(list, site, name));
@@ -188,6 +191,10 @@ const ALL_DEPTHS = [PRO_LIMITS.reviewDepth, FREE_LIMITS.reviewDepth];
  * Stored reviews at the current plan's depth. With anyDepth, a game reviewed at another depth counts too
  * (deepest first): the Games list and viewer show it, while the deep review re-runs it at its own depth.
  */
+let reviewRev = 0;
+/** Bumps whenever a game review is stored, so caches built from reviews (accuracy per game) know to refresh. */
+export const reviewRevision = (): number => reviewRev;
+
 function moveCache(site: Source, name: string, opts: { anyDepth?: boolean } = {}): MoveCache {
   const depth = currentLimits().reviewDepth;
   const k = (id: string, d = depth) => `${reviewPrefix(site, name)}m:${d}:${REVIEW_SCHEMA}:${id}`;
@@ -202,7 +209,7 @@ function moveCache(site: Source, name: string, opts: { anyDepth?: boolean } = {}
       }
       return out;
     },
-    put: (id, moves) => setItem(k(id), moves, 'reviews'),
+    put: (id, moves) => { reviewRev++; return setItem(k(id), moves, 'reviews'); },
   };
 }
 

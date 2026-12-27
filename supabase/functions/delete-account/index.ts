@@ -7,7 +7,7 @@ import { withSupabase } from 'npm:@supabase/server@1';
 import Stripe from 'npm:stripe@^22';
 import { env, fail, internal, json } from '../_shared/http.ts';
 
-const LIVE = new Set(['active', 'trialing', 'past_due', 'unpaid', 'incomplete']);
+const LIVE = new Set(['active', 'trialing', 'past_due', 'unpaid', 'incomplete', 'paused']);
 
 export default {
   fetch: withSupabase({ auth: 'user' }, async (req, ctx) => {
@@ -27,8 +27,10 @@ export default {
         // a customer without the key configured would keep being charged: refuse rather than half-delete
         if (!key) return fail(503, 'Billing is unavailable right now, so the subscription can’t be cancelled. Try again later or email us.');
         const stripe = new Stripe(key);
-        const subs = await stripe.subscriptions.list({ customer: ent.stripe_customer_id, status: 'all', limit: 20 });
-        for (const s of subs.data) if (LIVE.has(s.status)) await stripe.subscriptions.cancel(s.id);
+        // every page: a long-time customer can have more than one page of old subscriptions
+        for await (const s of stripe.subscriptions.list({ customer: ent.stripe_customer_id, status: 'all', limit: 100 })) {
+          if (LIVE.has(s.status)) await stripe.subscriptions.cancel(s.id);
+        }
       }
       const del = await ctx.supabaseAdmin.auth.admin.deleteUser(user.id);
       if (del.error) return internal('delete:user', del.error);

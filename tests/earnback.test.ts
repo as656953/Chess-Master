@@ -36,3 +36,12 @@ describe('earn back a lost streak (Duolingo)', () => {
     expect(days).not.toContain(back(5));
   });
 });
+
+describe('earn back: once a day (regression)', () => {
+  it('a second session the same day doesn’t win back an older break too', () => {
+    const days = [2, 3, 4, 6, 7, 8, 9].map(back);
+    const first = applyEarnBack(days, DAILY_GOAL * 3, now);
+    expect(first).toContain(back(5));
+    expect(applyEarnBack(first, DAILY_GOAL * 3, now, back(0))).toBe(first);
+  });
+});

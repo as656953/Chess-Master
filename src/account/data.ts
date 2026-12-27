@@ -2,7 +2,7 @@
  * Your data, in your hands: download everything this site saved in this browser as one JSON file, or delete all of
  * it. Works without an account; with one, deleting the account itself is on the account page.
  */
-import { getMany, keysWithPrefix, deletePrefix, type StoreName } from '../store';
+import { clearStoreStrict, dumpStoreStrict, type StoreName } from '../store';
 
 /** localStorage keys that belong to this app */
 export const LOCAL_PREFIX = 'cc:';
@@ -30,19 +30,18 @@ export async function exportAllData(now = new Date()): Promise<DataExport> {
   try {
     for (const k of appLocalKeys(localStorage)) local[k] = localStorage.getItem(k) ?? '';
   } catch { /* storage unavailable */ }
-  const dump = async (store: StoreName) => {
-    const keys = await keysWithPrefix('', store);
-    return Object.fromEntries(await getMany<unknown>(keys, store));
-  };
-  const [kv, reviews] = await Promise.all(STORES.map(dump));
+  // strict reads: a failure throws, so the page reports it instead of saving an empty file
+  const [kv, reviews] = await Promise.all(STORES.map(dumpStoreStrict));
   return { app: 'chess-coach', exportedAt: now.toISOString(), localStorage: local, kv, reviews };
 }
 
+/** Throws if IndexedDB couldn't clear, so the page never says everything is gone when it isn't. */
 export async function deleteAllLocalData(): Promise<void> {
-  await Promise.all(STORES.map((store) => deletePrefix('', { store })));
+  await Promise.all(STORES.map(clearStoreStrict));
   try {
     for (const k of appLocalKeys(localStorage)) localStorage.removeItem(k);
-    sessionStorage.clear();
+    // only this app's session keys: other code on the same origin keeps its own
+    for (const k of appLocalKeys(sessionStorage)) sessionStorage.removeItem(k);
   } catch { /* storage unavailable */ }
 }
 

@@ -301,8 +301,9 @@ async function finish(ctx: TrainCtx, state: TrainState, title: string, lines: st
   if (!state.days.includes(todayKey())) state.days.push(todayKey());
   if (score) state.today = addToday(state.today, score.total);
   const before = state.days.length;
-  state.days = [...applyEarnBack(state.days, todayDone(state.today))];
+  state.days = [...applyEarnBack(state.days, todayDone(state.today), new Date(), state.earnedBack)];
   const wonBack = state.days.length > before;
+  if (wonBack) state.earnedBack = todayKey();
   await saveTrain(ctx.site, ctx.name, state);
   if (!ctx.isCurrent()) return;
   claimView(ctx);
@@ -327,7 +328,7 @@ async function finish(ctx: TrainCtx, state: TrainState, title: string, lines: st
 /** A broken streak that a double goal today wins back; quiet, in words, never a modal. */
 export function earnBackNote(state: TrainState): string {
   const offer = earnBackOffer(state.days);
-  if (!offer) return '';
+  if (!offer || state.earnedBack === todayKey()) return '';
   const done = todayDone(state.today);
   const when = new Date(`${offer.missed}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
   return `<p class="earn-back" role="status"><strong>Win your streak back.</strong> You missed ${esc(when)}. Do ${DAILY_GOAL * 2} positions today (double the goal) and it counts again: a ${offer.restores}-day streak. <span class="mut">${Math.min(done, DAILY_GOAL * 2)} of ${DAILY_GOAL * 2} so far.</span></p>`;

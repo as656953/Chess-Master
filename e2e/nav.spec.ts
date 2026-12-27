@@ -89,3 +89,12 @@ test('games: filters go into the address, survive a reload, and can be cleared',
   await expect(page).toHaveURL(/#games$/);
   await expect(page.locator('.glist .grow')).toHaveCount(6);
 });
+
+test('games: a filtered address opened while the list is showing applies its filters (regression)', async ({ page }) => {
+  await openPlayer(page);
+  await page.locator('a.tab[href="#games"]').click();
+  await expect(page.locator('.glist .grow')).toHaveCount(6);
+  await page.evaluate(() => { location.hash = '#games?r=L'; });
+  await expect(page.locator('#gfilters input[value="L"]')).toBeChecked();
+  await expect(page.locator('.glist .res-W')).toHaveCount(0);
+});
