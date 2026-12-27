@@ -27,7 +27,7 @@ describe('saveVariation', () => {
     for (let i = 0; i < MAX_VARIATIONS + 3; i++) list = saveVariation(list, v(`id${i}`, 40 - i, ['e4'], i));
     expect(list).toHaveLength(MAX_VARIATIONS);
     expect(list.some((x) => x.id === 'id0')).toBe(false);
-    expect(list.map((x) => x.ply)).toEqual([...list.map((x) => x.ply)].sort((a, b) => a - b));
+    expect(list.map((x) => x.ply)).toEqual(list.map((x) => x.ply).sort((a, b) => a - b));
   });
 });
 
